@@ -11,16 +11,64 @@ const supermap={'⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'
 const submap={'ₐ':'a','₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9'};
 const sp=(b=0,a=0,line=400,exact=true)=>({before:b,after:a,line,lineRule:exact?L.EXACT:L.AUTO});
 const text=(s,z=24,e=song,b=false,o={})=>new TextRun({text:s,font:F(e),size:z,color:K,bold:b,...o});
+// 递归读入单个数学原子或花括号组，保留外层正体及上下标。
+function mathRuns(source,z,e,b){
+ const out=[];
+ let i=0;
+ const symbols={Delta:'Δ',tau:'τ',nu:'ν',cdot:'·',alpha:'α'};
+ function atom(roman=false,level=''){
+  while(source[i]===' ')i++;
+  let c=source[i++];
+  if(!c)throw Error(source);
+  if(c==='{'){
+   while(source[i]!=='}')atom(roman,level);
+   i++;return;
+  }
+  if(c==='_'||c==='^'){
+   if(level)return atom(true,level+(c==='_'?'d':'u'));
+   return atom(roman,c==='_'?'d':'u');
+  }
+  if(c==='\\'){
+   const cmd=source.slice(i).match(/^[a-zA-Z]+/)[0];
+   i+=cmd.length;
+   if(cmd==='mathrm')return atom(true,level);
+   c=symbols[cmd];
+   if(!c)throw Error(source);
+  }
+  if(c==='-')c='−';
+  if(level.length>1){
+   const map=level.endsWith('d')?submap:supermap;
+   c=Object.keys(map).find(k=>map[k]===c)||c;
+  }
+  out.push(text(c,z,e,b,{italics:!roman&&/[A-Za-zντ]/.test(c),subScript:level.startsWith('d'),superScript:level.startsWith('u')}));
+ }
+ while(i<source.length){
+  if(source[i]===' '){out.push(text(' ',z,e,b));i++;}
+  else atom();
+ }
+ return out;
+}
 function parts(s,z=24,e=song,b=false,links=true){
+ const chunks=s.split(/(\*\*[^*]+\*\*|\x60[^\x60]+\x60|\$[^$]+\$)/g);
+ return chunks.flatMap((q,i)=>{
+  if(!(i%2))return plainRuns(q,z,e,b,links);
+  if(q.startsWith('$'))return mathRuns(q.slice(1,-1),z,e,b);
+  if(q.startsWith('**'))return parts(q.slice(2,-2),z,e,true,links);
+  return plainRuns(q.slice(1,-1),z,e,b,links);
+ });
+}
+function plainRuns(s,z=24,e=song,b=false,links=true){
  const buf=[];
+ if(!s)return [];
  if(links)s=s.replace(/(\d) (?=(?:mg|g|mL|μS|μm|kWh|mmol|F|mV|cm|m²|V|℃|A|h|d|min)(?:\b|\/|·|²|³|⁻|℃))/g,'$1\u00a0').replace(/mg N\/L/g,'mg\u00a0N/L').replace(/kg N/g,'kg\u00a0N');
  // 英文与数值采用西文字体，化学式通过 Word 上、下标属性实现。
- for(const q of s.split(/(⟦[^⟧]+⟧|\[[0-9,\-]+\]|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+|[ₐ₀₁₂₃₄₅₆₇₈₉]+)/g).filter(Boolean)){
-  if(q.startsWith('⟦')){
+ for(const q of s.split(/(⟦[^⟧]+⟧|\[待补[^\]]+\]|\[[0-9,\-]+\]|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+|[ₐ₀₁₂₃₄₅₆₇₈₉]+)/g).filter(Boolean)){
+  if(q.startsWith('[待补'))buf.push(text(q,z,e,b,{shading:{fill:'FFF4DC'}}));
+  else if(q.startsWith('⟦')){
    const [base,sub]=q.slice(1,-1).split(';');
    buf.push(text(base,z,e,b,{italics:base!=='SEC'}));
    if(sub)buf.push(text(sub,z,e,b,{subScript:true,italics:sub==='i'}));
-  }else if(links&&q.startsWith('[')&&/\d/.test(q)){
+  }else if(links&&/^\[\d+(?:,\d+)*\]$/.test(q)){
    const ids=q.match(/\d+/g);
    ids.forEach((n,i)=>{
     const part=(i===0?'[':',')+n+(i+1===ids.length?']':'');
@@ -39,7 +87,7 @@ const head=(j)=>({keepNext:true,keepLines:true,outlineLevel:j-1,alignment:j===3?
 const heading=(s,j,breakp=false)=>para(parts(s,[0,32,28,24][j],hei,j!==3),{heading:[null,HeadingLevel.HEADING_1,HeadingLevel.HEADING_2,HeadingLevel.HEADING_3][j],...head(j),pageBreakBefore:breakp});
 function header(isEven){
  const pg=new TextRun({children:[PageNumber.CURRENT],font:F(),size:21,color:K});
- const content=isEven?[pg,text('\t程思博：'+src.title,21)]:[text('\t中国地质大学硕士学位论文\t',21),pg];
+ const content=isEven?[pg,text('\t程思博：'+src.title,21)]:[text('\t中国地质大学硕士学位论文初稿（第1至5章）\t',21),pg];
  return new Header({children:[para(content,{alignment:A.LEFT,spacing:sp(0,0,225),tabStops:[{type:TabStopType.CENTER,position:textW/2},{type:TabStopType.RIGHT,position:textW}],border:{bottom:{...rule(4),space:1}}})]});
 }
 const style={default:{document:{run:{font:F(),size:24,color:K},paragraph:plain},heading1:{run:{font:F(hei),size:32,bold:true,color:K},paragraph:head(1)},heading2:{run:{font:F(hei),size:28,bold:true,color:K},paragraph:head(2)},heading3:{run:{font:F(hei),size:24,bold:false,color:K},paragraph:head(3)}},
@@ -50,7 +98,14 @@ const style={default:{document:{run:{font:F(),size:24,color:K},paragraph:plain},
  pstyle('CUGCell','三线表文字',21,song,false,{alignment:A.CENTER,spacing:sp(0,0,294)}),
  pstyle('CUGReference','参考文献条目',24,song,false,{...plain,indent:{left:480,hanging:480},keepLines:true}),
  ]};
-let list=[];
+let list=[
+ para([text('中国地质大学',36,hei,true)],{alignment:A.CENTER,spacing:sp(1700,600,650)}),
+ para([text('硕士学位论文初稿',48,hei,true)],{alignment:A.CENTER,spacing:sp(0,240,850)}),
+ para([text('第1至5章',28)],{alignment:A.CENTER,spacing:sp(0,1200,520)}),
+ para([text(src.title,36,hei,true)],{alignment:A.CENTER,spacing:sp(0,1800,700)}),
+ para([text('程思博',32)],{alignment:A.CENTER,spacing:sp(0,260,520)}),
+ para([text('2026 年 12 月 17 日',26)],{alignment:A.CENTER,spacing:sp()})
+];
 function caption(r,fig){
  const s=(fig?'图':'表')+r.n+'　'+r.c;
  const opts={style:'CUGCaption',alignment:A.CENTER,keepLines:true};
@@ -70,9 +125,9 @@ function table(r){
   if(r.front&&j&&(i===1||i===2&&r.widths[0]===13))align=A.LEFT;
   return new TableCell({width:{size:ww[i],type:W.DXA},verticalAlign:VerticalAlign.CENTER,
    borders:{top:j===0?rule(10):(total?rule(4):no),bottom:j===0?rule(5):(j===r.rows.length-1?rule(10):no),left:no,right:no},
-   children:[para(parts(val,r.front?20:21,song,j===0),{style:'CUGCell',alignment:align,keepLines:true,keepNext:j<r.rows.length-1||!!r.note,widowControl:false,spacing:sp(0,0,300)})]});
+   children:[para(parts(val,r.front?20:21,song,j===0),{style:'CUGCell',alignment:align,keepLines:true,keepNext:!r.front&&(j<r.rows.length-1||!!r.note),widowControl:false,spacing:sp(0,0,r.front?282:300)})]});
  })}));
- list.push(new Table({rows,alignment:A.CENTER,layout:TL.FIXED,columnWidths:ww,width:{size:textW,type:W.DXA},margins:{left:70,right:70,top:r.front?36:65,bottom:r.front?36:65},borders:{top:no,bottom:no,left:no,right:no,insideHorizontal:no,insideVertical:no}}));
+ list.push(new Table({rows,alignment:A.CENTER,layout:TL.FIXED,columnWidths:ww,width:{size:textW,type:W.DXA},margins:{left:70,right:70,top:r.front?16:52,bottom:r.front?16:52},borders:{top:no,bottom:no,left:no,right:no,insideHorizontal:no,insideVertical:no}}));
  note(r);
 }
 function picture(r){
@@ -82,12 +137,13 @@ function picture(r){
  caption(r,true);note(r);
 }
 for(const [i,r] of src.front.entries()){
- if(!i)list.push(para(parts('主要符号与缩略语对照表',32,hei,true),{alignment:A.CENTER,keepNext:true,spacing:sp(160,100,460)}));
+ if(!i)list.push(para(parts('主要符号与缩略语对照表',32,hei,true),{alignment:A.CENTER,keepNext:true,pageBreakBefore:true,spacing:sp(160,100,460)}));
  list.push(para(parts(r.c,26,hei,true),{alignment:A.CENTER,keepNext:true,pageBreakBefore:i>0,spacing:sp(i?180:0,130,400)}));
  table(r);
 }
 for(const [i,u] of src.body.entries()){
  if(u.t[0]==='h')list.push(heading(u.s,Number(u.t[1]),u.t==='h1'));
+ else if(u.t==='slot'||/^（\d）\[待补填/.test(u.s))list.push(para(parts(u.s,21),{keepLines:true,keepNext:!!src.body[i+1]?.s?.includes('[待补填：'),indent:{left:300,right:200},spacing:sp(120,120,350),shading:{fill:'FFF4DC'},border:{left:{style:B.SINGLE,size:16,color:'CE9135',space:7}}}));
  else if(u.t==='p'){
   let en=u.s.startsWith('（')&&u.s[2]==='）';
   list.push(para(parts(u.s),{style:'MainCN',...plain,indent:en?{left:720,hanging:720}:{firstLine:480},keepNext:!!u.keep,pageBreakBefore:!!u.page}));
@@ -109,7 +165,7 @@ for (const r of src.books){
  }
  list.push(para([ref,text('\t',24),...a],{style:'CUGReference',indent:{left:480,hanging:480},tabStops:[{type:TabStopType.LEFT,position:480}],spacing:sp(0,65),alignment:A.LEFT,keepLines:true}));
 }
-const doc=new Document({creator:'程思博',title:src.title,description:'第一章　绪论　第二章　FCDI 除铵的电极材料选择与运行参数分析',styles:style,evenAndOddHeaderAndFooters:true,
- sections:[{properties:{page:{size:{width:11906,height:16838,orientation:PageOrientation.PORTRAIT},margin:{left:margin,right:margin,top:margin,bottom:margin,header:1417,footer:1134,gutter:0},pageNumbers:{start:1}}},headers:{default:header(false),even:header(true)},children:list}]});
+const doc=new Document({creator:'程思博',title:src.title+'（第1至5章初稿）',description:'硕士学位论文初稿（第1至5章）',styles:style,evenAndOddHeaderAndFooters:true,
+ sections:[{properties:{titlePage:true,page:{size:{width:11906,height:16838,orientation:PageOrientation.PORTRAIT},margin:{left:margin,right:margin,top:margin,bottom:margin,header:1417,footer:1134,gutter:0},pageNumbers:{start:1}}},headers:{default:header(false),even:header(true)},children:list}]});
 Packer.toBuffer(doc).then(buf=>fs.writeFileSync(path.join(dir,'body.docx'),buf));
 

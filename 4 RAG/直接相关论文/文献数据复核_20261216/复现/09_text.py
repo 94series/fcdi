@@ -20,7 +20,42 @@ def sentence(title):
         if w in keep or w.isupper() or any(c.isdigit() for c in w):return w
         return w.capitalize() if not m.start() or title[:m.start()].rstrip().endswith(':') else w.lower()
     return re.sub(r'[A-Za-z][A-Za-z0-9₀-₉]*',word,title)
+# K18、K37 本地为在线优先版，卷页按 ACS 正式目录补齐。
+extra={
+'K18':'KIM T, GORSKI C A, LOGAN B E. Ammonium removal from domestic wastewater using selective battery electrodes[J]. Environmental Science & Technology Letters, 2018, 5(9): 578-583. DOI:10.1021/acs.estlett.8b00334.',
+'K22':'SEFFAR Y, MOUTANASSIM L, EL KASSAOUI M, et al. Ammonia removal from water by capacitive deionization using N-doped carbon derived from ZIF-8[J]. Langmuir, 2026, 42(12): 8606-8621. DOI:10.1021/acs.langmuir.5c06636.',
+'K23':'LEWIS P, PEREZ E, PIKTUS A, et al. Retrieval-augmented generation for knowledge-intensive NLP tasks[C]//Advances in Neural Information Processing Systems: Vol. 33. Curran Associates, 2020: 9459-9474.',
+'K27':'XU B, WU G, LI Z, et al. Towards domain-adapted large language models for water and wastewater management: Methods, datasets and benchmarking[J]. npj Clean Water, 2025, 8: 82. DOI:10.1038/s41545-025-00509-8.',
+'K28':'LIN F, LUO Z, MA B, et al. Water-MAS: A multi-agent LLM framework with instruction-data decoupling for smart water management[J]. Water Research, 2026, 302: 126163. DOI:10.1016/j.watres.2026.126163.',
+'K34':'LUO L, YU H-Q. Coexisting ion concentration polarization in ammonia recovery via flow-electrode CDI: Impacts, mechanisms, and optimizations[J]. Environmental Science & Technology, 2025, 59(25): 13054-13062. DOI:10.1021/acs.est.5c02340.',
+'K35':'YAO S, ZHAO J, YU D, et al. ReAct: Synergizing reasoning and acting in language models[C]//The Eleventh International Conference on Learning Representations. OpenReview.net, 2023.',
+'K36':'POLAK M P, MORGAN D. Extracting accurate materials data from research papers with conversational language models and prompt engineering[J]. Nature Communications, 2024, 15: 1569. DOI:10.1038/s41467-024-45914-8.',
+'K37':'ZHAI M, ZENG Q, QIU R, et al. WaterRAG: A multiagent retrieval-augmented generation framework to support water industry transitions to net-zero[J]. Environmental Science & Technology, 2026, 60(15): 11529-11541. DOI:10.1021/acs.est.5c15806.',
+'K38':'TAKAHARA W, YAMAGUCHI Y, OGANO M, et al. Materials dual-source knowledge retrieval-augmented generation for local large language models in photocatalysts[J]. Journal of Chemical Information and Modeling, 2025, 65(24): 13098-13114. DOI:10.1021/acs.jcim.5c01941.',
+'K39':'TARPEH W A, CHEN X. Making wastewater obsolete: Selective separations to enable circular water treatment[J]. Environmental Science and Ecotechnology, 2021, 5: 100078. DOI:10.1016/j.ese.2021.100078.',
+'K40':'MENG J, SHI X, WANG S, et al. Application of electrodialysis technology in nutrient recovery from wastewater: A review[J]. Journal of Water Process Engineering, 2024, 65: 105855. DOI:10.1016/j.jwpe.2024.105855.'
+}
+proposal=BASE/'1论文写作与大纲/归档/开题最终/程思博-1202420296-开题报告.md'
+for k,b in extra.items():
+    lib[k]={'本地来源':rel(next(RAW.glob('本地补充_开题报告/'+k+'_*.pdf'))),'DOI':b.partition(' DOI:')[2].rstrip('.')}
+entries=dict(re.findall(r'^\[(\d+)\] (.+)$',proposal.read_text(),re.M))
+proposal_doi={
+    1:'10.1038/ngeo325',2:'10.1021/acsenergylett.4c01391',3:'10.1021/jacsau.2c00138',
+    4:'10.1038/s41893-024-01423-6',5:'10.1021/acs.est.9b00603',6:'10.1038/s41893-024-01420-9',
+    9:'10.1016/j.joule.2024.11.005',10:'10.1021/acs.est.7b05488',13:'10.1039/C3EE24443A',
+    21:'10.1016/j.apenergy.2020.114616',27:'10.1039/C5EE00519A',
+    65:'10.1038/s41467-024-45563-x',66:'10.1038/s41524-025-01719-x'}
+for n,doi in proposal_doi.items():
+    k='K27S' if n==27 else f'K{n:02}'
+    authors,title=entries[str(n)].split('. ',1)
+    title,j=title.split('[J]. ')
+    title=sentence(title.replace('Pathway s','Pathways').replace(' :',':'))
+    j=re.sub(r'([,:]) *(?=\d)',r'\1 ',j.replace('- ','-'))
+    if n==13:authors='JEON S-I, PARK H-R, YEO J-G, et al'
+    extra[k]=f'{authors}. {title}[J]. {j} DOI:{doi}.'
+    lib[k]={'本地来源':rel(proposal),'DOI':doi}
 def bibliography(k):
+    if k in extra:return extra[k]
     if k=='EMERSON1975':return 'EMERSON K, RUSSO R C, LUND R E, et al. Aqueous ammonia equilibrium calculations: Effect of pH and temperature[J]. Journal of the Fisheries Research Board of Canada, 1975, 32(12): 2379-2383. DOI:10.1139/f75-274.'
     if k in ('M18','R10'):
         a=lib[k]; city='南京' if k=='R10' else '无锡'
@@ -43,7 +78,7 @@ def bibliography(k):
 def repl(m):
     ns=[]
     for k in m[1].split(','):
-        assert k in lib
+        assert k in lib,k
         if k not in citeorder:citeorder.append(k)
         if loc not in locations[k]:locations[k].append(loc)
         ns.append(citeorder.index(k)+1)
@@ -54,7 +89,8 @@ def img(i):
         '1.1':'不同温度和pH下NH4与NH3形态分布','1.2':'CDI_MCDI与FCDI离子分离原理对比',
         '1.3':'FCDI六种组合运行模式','1.4':'SCC模式下的装置结构与离子迁移','1.5':'研究技术路线',
         '2.1':'活化温度与孔容','2.2':'评价时间与氨氮去除率','2.3':'外加电压和碳质量分数与铵去除率','2.4':'电极液盐浓度与铵迁移及选择性'}
-    p=(FIG if i[0]=='2' else DOC/'第一章插图')/f'图{i}_{files[i]}.png'
+    source={'2.2':'2.3','2.3':'2.4','2.4':'2.2'}.get(i,i)
+    p=(FIG if i[0]=='2' else DOC/'第一章插图')/f'图{source}_{files[source]}.png'
     with Image.open(p) as im:a,b=im.size
     return str(p),b/a
 
@@ -66,12 +102,7 @@ def equation(src,num):
     math_to_image('$'+expr+'$',path,prop=FontProperties(size=13,math_fontfamily='stix'),dpi=900,format='png')
     with Image.open(path) as im:
         return dict(t='eq',n=num,path=str(path),w=im.width*25.4/900,ratio=im.height/im.width)
-def inline(m):
-    base,_,sub=m[1].partition('_')
-    base=base.replace(r'\nu','ν')
-    sub=sub.replace(r'\mathrm','').replace('{','').replace('}','').strip().replace('NH_4^+','NH₄⁺').replace('Na^+','Na⁺')
-    return '⟦'+base+';'+sub+'⟧'
-for chap in (1,2):
+for chap in range(1,6):
     lines=iter((HERE/f'第{chap}章_正文.md').read_text().splitlines())
     for l in lines:
         l=l.strip().replace('（evidence_quote）', '')
@@ -81,8 +112,10 @@ for chap in (1,2):
             while (line:=next(lines).strip())!='$$':rows.append(line)
             num=re.fullmatch(r'（(\d+\.\d+)）',next(lines).strip())[1]
             blocks.append(equation(' '.join(rows),num));continue
-        l=re.sub(r'\$([^$]+)\$',inline,l).replace('NH4+与NH3','NH₄⁺与NH₃')
-        l=re.sub(r'(?<![A-Za-z])((?:Δm|SEC|[vVMmCwνt])_(?:slurry,t|feed,[0t]|add|el|[NfCis]))(?![A-Za-z])',inline,l)
+        l=l.replace('NH4+与NH3','NH₄⁺与NH₃')
+        assert l.count('$')%2==0,l
+        if l.startswith('!占位|'):
+            blocks.append(dict(t='slot',s=refs(l.split('|',1)[1])));continue
         if l.startswith('#'):
             h,s=l.split(' ',1)
             loc=s.split('　')[0];last=loc
@@ -102,7 +135,10 @@ for chap in (1,2):
             assert len(row)==len(u['widths']),row
             u['rows'].append(row);continue
         if l.startswith('>'):
-            u['note']=refs(l[1:].strip());continue
+            if blocks[-1]['t'] in ('fig','tab') and 'note' not in blocks[-1]:
+                blocks[-1]['note']=refs(l[1:].strip())
+            else:blocks.append(dict(t='p',s=refs(l[1:].strip())))
+            continue
         loc=last
         blocks.append(dict(t='p',s=refs(l)))
 result=[];books=[]
@@ -111,6 +147,7 @@ origin['EMERSON1975'].append('式（1.3）温度关系，期刊页码 2379–238
 for name in ('04_实验组.csv','09_综述及方法.csv'):
     for row in read_csv(TABLE/name):origin[row['编号']].append(row['原文位置'])
 for i,k in enumerate(citeorder,1):
+    if k in extra:origin[k].append('PDF 首页' if lib[k]['本地来源'].endswith('.pdf') else f'开题报告参考文献 [{int(k[1:3])}]')
     r=lib[k];b=bibliography(k)
     result.append(dict(引文序号='['+str(i)+']',文献编号=k,引用位置='、'.join(locations[k]),书目信息=b,DOI=r['DOI'],主文路径=r['本地来源'],原文定位=' / '.join(origin[k]),补充材料路径=rel(fileof('P17S')) if k=='P17' else ''))
     books.append(dict(k=k,i=i,b=b))
@@ -140,9 +177,11 @@ FTIR|Fourier transform infrared spectroscopy|傅里叶变换红外光谱
 GCD|Galvanostatic charge–discharge|恒流充放电
 HRTEM|High-resolution transmission electron microscopy|高分辨透射电子显微术
 ICC|Isolated closed cycle|独立闭合循环
+LLM|Large language model|大语言模型
 MCDI|Membrane capacitive deionization|膜电容去离子
 NCS|Nitrogen-doped crab shell carbon|氮掺杂蟹壳炭
 OC|Open cycle / open circuit|开式循环／外电路开路
+RAG|Retrieval-augmented generation|检索增强生成
 RSM|Response surface methodology|响应面法
 SC|Single cycle|单循环
 SCC|Short-circuited closed cycle|短路闭合循环
@@ -182,6 +221,7 @@ CF|浆料液相与初始进水的氨氮浓度比|1
 ⟦w;s⟧|浆料中总固体的质量分数|%
 ⟦R;NH₄⁺⟧，⟦R;Na⁺⟧|同一时段内铵离子与钠离子的去除率|%
 ⟦S;NH₄⁺/Na⁺⟧|铵对钠的选择性系数|1
+⟦R;C⟧|按淡水侧氨氮浓度降幅计算的去除率|%
 ⟦R;m⟧|经取样修正的氨氮质量去除率|%
 ⟦m;carbon⟧|主体炭与炭黑的总质量|g
 ⟦L;0⟧|单位总碳质量对应的初始进水氮量|mg N/g
