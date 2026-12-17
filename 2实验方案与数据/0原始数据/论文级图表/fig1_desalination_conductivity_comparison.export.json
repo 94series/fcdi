@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "outputs": [
+    {
+      "format": "png",
+      "kind": "raster",
+      "path": "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/fig1_desalination_conductivity_comparison.png",
+      "size_bytes": 453721
+    },
+    {
+      "path": "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/fig1_desalination_conductivity_comparison.pdf",
+      "format": "pdf",
+      "kind": "vector-container",
+      "size_bytes": 51693
+    },
+    {
+      "path": "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/fig1_desalination_conductivity_comparison.svg",
+      "format": "svg",
+      "kind": "vector-container",
+      "size_bytes": 40801
+    }
+  ],
+  "settings": {
+    "formats": [
+      "png",
+      "pdf",
+      "svg"
+    ],
+    "dpi": 600.0,
+    "transparent": false,
+    "tiff_rgb": false,
+    "bbox_inches": null,
+    "pad_inches": 0.1,
+    "facecolor": "white",
+    "font_mode": "truetype",
+    "figure_size_inches": [
+      6.929133858267717,
+      3.3858267716535435
+    ],
+    "png_mode": "RGB",
+    "png_dpi": 600.0242
+  },
+  "versions": {
+    "matplotlib": "3.10.8",
+    "pillow": "12.1.1"
+  },
+  "provenance": {
+    "figure_id": "fig1_desalination_conductivity_comparison",
+    "raw_data_sources": [
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/原始录入/实验记录录入表.xlsx"
+    ],
+    "sha256": {
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/原始录入/实验记录录入表.xlsx": "4b01363743aedc2fa9de82b60b5ec7723b83d4f74e630d6c2c53da33faf87ab9",
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/fig1_desalination_conductivity_comparison_data.csv": "10f9231ea4b5f2af70f794797ff46088285c802183cca7adbc60ea6a3cbd1301",
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/generate_thesis_figures.py": "092c6433c706cc5f6c630f67c211c9dcb5e5d6a0860975eeb1f4e74c53a58af8"
+    },
+    "derived_table": "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/fig1_desalination_conductivity_comparison_data.csv",
+    "missing": [
+      "A02 在 120 min 未记录电导率"
+    ],
+    "transformations": [
+      "Samples!J vs B",
+      "k(t)/k(0) per run",
+      "100*(1-k(t)/k(0))"
+    ],
+    "uncertainty": "Individual runs, no averaging or interpolation of missing measurements."
+  },
+  "warnings": [],
+  "notice": "Export completed with explicit settings. This report does not establish visual, accessibility, scientific-integrity, or journal-submission compliance."
+}

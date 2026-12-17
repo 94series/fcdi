@@ -1,0 +1,104 @@
+{
+  "sources": {
+    "fig2_1_2_5_data.csv": {
+      "rows": 208,
+      "columns": [
+        "panel",
+        "param",
+        "unit",
+        "paper_id",
+        "year",
+        "journal",
+        "exp_group_id",
+        "mode_class",
+        "benchmark_subset",
+        "scenario",
+        "target_system",
+        "conc_level",
+        "baseline_conc",
+        "levels",
+        "n_levels",
+        "control_levels",
+        "vmin",
+        "vmax",
+        "conversion",
+        "results_est_read",
+        "fixed_conditions",
+        "source",
+        "note"
+      ]
+    },
+    "fig2_2_2_3_2_4_data.csv": {
+      "rows": 208,
+      "columns": [
+        "paper_id",
+        "panel",
+        "series",
+        "factor",
+        "factor_value",
+        "factor_unit",
+        "conc_basis",
+        "conc_mgN_per_L",
+        "response",
+        "response_value",
+        "response_unit",
+        "time_min",
+        "mode",
+        "material",
+        "conditions",
+        "source_fig_page",
+        "value_status",
+        "notes"
+      ]
+    },
+    "fig2_6_data.csv": {
+      "rows": 44,
+      "columns": [
+        "figure_id",
+        "panel",
+        "paper_id",
+        "series_id",
+        "material",
+        "factor",
+        "factor_value",
+        "factor_unit",
+        "response",
+        "response_value",
+        "response_unit",
+        "time_min",
+        "mode",
+        "fixed_conditions",
+        "source_fig_page",
+        "value_status",
+        "notes"
+      ]
+    }
+  },
+  "review_notes": [
+    "P07 enrichment duration corrected to 720 min",
+    "P10 operation mode corrected to ICC",
+    "P17 operation mode corrected to SC",
+    "Derived enrichment factors marked converted",
+    "P23 ambiguous concentration not forced onto a unified axis"
+  ],
+  "total_rows": 460,
+  "rows_by_figure": {
+    "fig2_1": 132,
+    "fig2_2": 66,
+    "fig2_3": 87,
+    "fig2_4": 55,
+    "fig2_5": 76,
+    "fig2_6": 44
+  },
+  "validation": {
+    "record_ids_unique": true,
+    "figure_ids": [
+      "fig2_1",
+      "fig2_2",
+      "fig2_3",
+      "fig2_4",
+      "fig2_5",
+      "fig2_6"
+    ]
+  }
+}

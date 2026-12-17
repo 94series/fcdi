@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""独立复核第二阶段原始记录、Excel 公式与缓存。默认只读，--refresh 需 LibreOffice 和 lxml。"""
+
+import argparse
+import csv
+import datetime as dt
+import math
+import os
+import shutil
+import struct
+import subprocess
+import tempfile
+from pathlib import Path
+from statistics import mean
+from zipfile import ZipFile
+
+import openpyxl
+from openpyxl.formula.translate import Translator
+from openpyxl.utils import get_column_letter
+from openpyxl.utils.datetime import to_excel
+
+ROOT = Path(__file__).resolve().parents[1]
+BOOK = ROOT / "原始录入/实验记录录入表.xlsx"
+TIMES = [0, 10, 20, 30, 45, 60, 90, 120]
+# 用户确认的原始记录，仅用于回归测试。计算从表格和二进制记录独立取数。
+RUNS = {
+    "A01": (13, "19:17", 1.2, TIMES, [257, 197, 166, 126, 70, 46, 21, 9]),
+    "A02": (14, "13:35", 0, TIMES, [295, 268, 241, 249, 243, 233, 250, None]),
+    "A01R1": (16, "14:50", 1.2, [0, 60, 120], [228, 75, 22]),
+}
+
+
+def check(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+
+def equal(a, b):
+    if isinstance(b, (float, int)) and isinstance(a, (float, int)):
+        return math.isclose(a, b, abs_tol=1e-10, rel_tol=1e-10)
+    return a == b
+
+
+def verify_plr(summary, raw):
+    """直接读取原始页内 CH1/2 与时间索引，不调用导入程序。"""
+    rows = list(raw.iter_rows(min_row=4, values_only=True))
+    with (ROOT / "PLR_CSV/segments_index.csv").open(encoding="utf-8-sig") as f:
+        index = list(csv.reader(f))[1:]
+    check(len(index) == summary.max_row - 3 == 4 and len(rows) == 823, "PLR 行数")
+    data = (ROOT.parent / "PLR/261216A.PLR").read_bytes()
+    results = {}
+    for line, meta in zip(summary.iter_rows(min_row=4, values_only=True), index):
+        name, src, seg, start, end = line[:5]
+        check(src == "261216A.PLR" and meta[:3] == [name, seg, src], name)
+        check(name not in results, "重复 RunID")
+        with (ROOT / "PLR_CSV" / meta[17]).open(encoding="utf-8-sig") as f:
+            series = list(csv.reader(f))[1:]
+        detail = [r for r in rows if r[2] == seg]
+        check(len(series) == len(detail) == int(meta[8]) == line[7], name)
+        amps, ec, charge = [], [], 0.0
+        for i, (rec, row) in enumerate(zip(series, detail)):
+            page, n = map(int, rec[-2:])
+            live = ",LIVE," in row[9]
+            base = 0x440 if live else 0x1440 + page * 4096
+            a, b = struct.unpack_from("<HH", data, base + 16 * n)
+            t, _, count = struct.unpack_from("<III", data, base + 3840 + 12 * (n // 16))
+            stamp = dt.datetime(1970, 1, 1) + dt.timedelta(seconds=t + 30 * (n % 16))
+            check(n % 16 < count and stamp == start + dt.timedelta(seconds=30 * i), rec)
+            amps.append(a * 100 / 65535)
+            ec.append(b * 9000 / 65535)
+            if i:
+                charge += (amps[-1] + amps[-2]) * 0.015
+            expected = (
+                name,
+                src,
+                seg,
+                stamp,
+                i / 2,
+                b,
+                a,
+                round(ec[-1], 2),
+                round(amps[-1], 4),
+                f"pg={page},rec={n},{'LIVE' if live else 'RING'},mode={meta[3]}",
+            )
+            check(row == expected, (row, expected))
+            check(
+                rec[:4] == [name, seg, src, str(stamp)]
+                and list(map(float, rec[4:10]))
+                == [i / 2, a, b, expected[8], expected[7], round(charge, 4)],
+                rec,
+            )
+            if i == 240:
+                print(name, "120 min", "mean mA", round(mean(amps), 6), "Q/C", round(charge, 6))
+        nums = [ec[0], ec[-1], min(ec), max(ec), amps[0], amps[-1], mean(amps), max(amps), charge]
+        check(
+            stamp == end
+            and line[5:8] == (i / 2, 30, i + 1)
+            and list(line[8:17]) == [round(x, 2) for x in nums],
+            line,
+        )
+        check(
+            meta[4:6] == [str(start), str(end)]
+            and list(map(float, meta[6:16])) == list(line[5:10] + line[12:17])
+            and meta[16] == line[17]
+            and meta[18] == line[19],
+            meta,
+        )
+        results[name] = line
+    check(sum(x[7] for x in results.values()) == len(rows), "PLR 明细")
+    return results
+
+
+def evaluate(w):
+    check(
+        w.sheetnames
+        == ["标曲与质控_QC", "批次台账_Runs", "采样明细_Samples", "PLR_段汇总_Summary", "PLR_明细_Raw"],
+        w.sheetnames,
+    )
+    q, r, s, summary, raw = w.worksheets
+    plr = verify_plr(summary, raw)
+    values = {}
+    # 检查各行公式相对引用、绝对引用与空白模板覆盖范围。
+    for ws, cols, last in [
+        (q, ["H", "I"], 50),
+        (r, ["F", "P"] + [get_column_letter(i) for i in range(25, 45)], 100),
+        (s, list("GLMNOP"), 1000),
+    ]:
+        for col in cols:
+            origin = col + "4"
+            trans = Translator(ws[origin].value, origin=origin)
+            for i in range(4, last + 1):
+                ref = col + str(i)
+                check(
+                    ws[ref].data_type == "f" and ws[ref].value == trans.translate_formula(ref),
+                    (ws.title, ref),
+                )
+                values[ws.title, ref] = None
+    for col, source in zip("Z AA AB AC AD AE AG AH".split(), "HHLLJJMM"):
+        check(f"采样明细_Samples!${source}$4:${source}$1000" in r[col + "4"].value, col)
+    for col, source in zip("AL AM AN AO AP AQ AR".split(), "DFIJOQR"):
+        check(f"PLR_段汇总_Summary!${source}$4:${source}$500" in r[col + "4"].value, col)
+    for col in ["AF", "AJ"]:
+        check('"<="&ROUND(F4,1)' in r[col + "4"].value, col)
+    k, b, r2 = [q[f"L{i}"].value for i in (8, 9, 10)]
+    check(
+        (k, b, r2) == (0.2645, 0.0043, 0.9958) and all(c.value is None for c in q["D"][3:]), "标曲数据变更"
+    )
+    for i, x in zip([4, 5, 6, 7, 11, 12, 13], [None] * 4 + [k, b, "已标定参考方程"]):
+        values[q.title, f"L{i}"] = x
+    check([r[f"A{i}"].value for i in range(4, 101) if r[f"A{i}"].value] == list(RUNS), "批次")
+    check(
+        [c.value for c in s["A"][3:] if c.value] == [rid for rid, v in RUNS.items() for _ in v[3]],
+        "采样批次",
+    )
+    check([s[f"{c}11"].value for c in "CDEF"] == ["A01-8", 1000, 1000, 10], "终点")
+    check(
+        [s[f"H{i}"].value for i in range(4, 23)]
+        == [0.2771, None, None, 0.1166, None, 0.0726, 0.053, 0.0619] + [None] * 11,
+        "吸光度",
+    )
+    check([s[f"D{i}"].value for i in range(4, 23)] == [500] * 7 + [1000] + [None] * 11, "实际取样量")
+    check([r["W4"].value, r["X4"].value] == [0.0524, 0.0499], "空白")
+    for i, (rid, (day, time, voltage, times, conductivity)) in enumerate(RUNS.items(), 4):
+        rec = {c.column_letter: c.value for c in r[i]}
+        start = dt.datetime.fromisoformat(f"2026-12-{day}T{time}")
+        check(
+            [rec[c] for c in "BDEHILNOQ"]
+            == [
+                start.replace(hour=0, minute=0),
+                start,
+                start + dt.timedelta(hours=2),
+                "有炭",
+                2,
+                70,
+                30,
+                50,
+                voltage,
+            ],
+            rid,
+        )
+        duration = round((rec["E"] - rec["D"]).total_seconds() / 60, 1)
+        blanks = [rec[c] for c in "WX" if rec[c] is not None]
+        blank = mean(blanks) if blanks else None
+        samples = [
+            (j, row) for j, row in enumerate(s.iter_rows(min_row=4, values_only=True), 4) if row[0] == rid
+        ]
+        check([x[1] for j, x in samples] == times and [x[9] for j, x in samples] == conductivity, rid)
+        points, volume, loss = {}, 0.0, 0.0
+        for j, x in samples:
+            _, t, sid, u, v, flask, _, a, _, cond, override = x[:11]
+            dil = flask * 1000 / v if flask and v else None
+            base = override if override is not None else blank
+            net = a - base if base is not None and a is not None else None
+            conc = max(0, (net - b) * dil / k) if net is not None and dil else None
+            mass = conc * u / 1e6 if conc is not None and u else None
+            cum = sum(row[3] or 0 for _, row in samples if row[1] <= t) / 1000
+            for col, val in zip("GLMNOP", [dil, net, conc, cum, mass, f"{rid}|{t:g}"]):
+                values[s.title, col + str(j)] = val
+            if t <= duration:
+                volume += (u or 0) / 1000
+                loss += mass or 0
+            points[t] = (a, net, cond, conc)
+        vt = rec["O"] - volume
+        first, last = points[0], points[duration]
+        c0, ct = first[-1], last[-1]
+        rc = removed = rm = None
+        if c0 and ct is not None:
+            initial, residual = c0 * rec["O"] / 1000, ct * vt / 1000
+            rc = 100 * (1 - ct / c0)
+            removed = initial - residual - loss
+            rm = 100 * removed / initial
+            print(
+                rid,
+                dict(
+                    C0=c0,
+                    Ct=ct,
+                    Rc=rc,
+                    initial=initial,
+                    residual=residual,
+                    known_samples=loss,
+                    difference=removed,
+                    Rm=rm,
+                ),
+            )
+        vals = [
+            duration,
+            vt,
+            blank,
+            first[0],
+            last[0],
+            first[1],
+            last[1],
+            first[2],
+            last[2],
+            volume,
+            c0,
+            ct,
+            rc,
+            removed,
+            rm,
+        ]
+        vals.extend(plr[rid][j] for j in (3, 5, 8, 9, 14, 16, 17))
+        for col, val in zip(
+            "F P Y Z AA AB AC AD AE AF AG AH AI AJ AK AL AM AN AO AP AQ AR".split(), vals, strict=True
+        ):
+            values[r.title, col + str(i)] = val
+    found = set()
+    for ws in w:
+        for row in ws:
+            for c in row:
+                check(c.data_type != "e", (ws.title, c.coordinate))
+                if c.data_type == "f":
+                    check("#" not in c.value and "_xlfn." not in c.value, c.value)
+                    found.add((ws.title, c.coordinate))
+    check(found == set(values), found.symmetric_difference(values))
+    return values
+
+
+def compare(path, values):
+    wb = openpyxl.load_workbook(path, data_only=True)
+    for ws in wb:
+        for row in ws:
+            for c in row:
+                check(c.data_type != "e", (ws.title, c.coordinate, c.value))
+    for (title, ref), expected in values.items():
+        actual = wb[title][ref].value
+        check(equal(actual, expected), (title, ref, actual, expected))
+    print(
+        path.name,
+        len(values),
+        "formulas checked,",
+        sum(x is not None for x in values.values()),
+        "nonblank, 0 errors",
+    )
+
+
+def refresh(w, values, original):
+    from lxml import etree as et
+    from import_plr import backup_workbook, check_workbook_locks
+
+    office = (
+        shutil.which("soffice")
+        or Path.home() / ".cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override/soffice"
+    )
+    with tempfile.TemporaryDirectory(dir=BOOK.parent) as tmp:
+        root = Path(tmp)
+        src = root / "check.xlsx"
+        w.save(src)  # 清空旧缓存，强制独立引擎重新求值
+        # 在副本验证超时取样排除、单点空白覆盖、0 体积、退化标曲。
+        s, q = w.worksheets[2], w.worksheets[0]
+        for col, v in zip("ABDEFHK", ["A01", 121, 1000, 1000, 10, 0.1, 0.01]):
+            s[col + "23"] = v
+        s["D12"] = 0
+        for i in (4, 5, 6):
+            q[f"C{i}"], q[f"D{i}"] = 0, 0.01
+        w.save(root / "edge.xlsx")
+        subprocess.run(
+            [
+                str(office),
+                "-env:UserInstallation=" + (root / "profile").as_uri(),
+                "--headless",
+                "--convert-to",
+                "xlsx",
+                "--outdir",
+                str(root / "out"),
+                str(src),
+                str(root / "edge.xlsx"),
+            ],
+            check=True,
+            timeout=90,
+        )
+        compare(root / "out/check.xlsx", values)
+        edge = openpyxl.load_workbook(root / "out/edge.xlsx", data_only=True)
+        for i, refs in enumerate(
+            [["L5", "L6", "L7", "L11", "L12"], ["AF4", "P4", "AJ4", "AK4"], ["N12", "O12"]]
+        ):
+            for ref in refs:
+                ws = edge.worksheets[i]
+                check(equal(ws[ref].value, values[ws.title, ref]), ref)
+        check(
+            equal(edge.worksheets[2]["L23"].value, 0.09) and edge.worksheets[2]["O23"].value > 0, "override"
+        )
+        print("boundary, blank override, zero volume, degenerate calibration OK")
+        # 仅更新原始 OOXML 的公式缓存，不用 Calc 另存版本替换工作簿。
+        dest = root / BOOK.name
+        ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+        sheets = {f"xl/worksheets/sheet{i}.xml": title for i, title in enumerate(w.sheetnames[:3], 1)}
+        with ZipFile(BOOK) as zin, ZipFile(dest, "w") as zout:
+            for item in zin.infolist():
+                body = zin.read(item)
+                if item.filename in sheets:
+                    tree = et.fromstring(body)
+                    for f in tree.iter(ns + "f"):
+                        c = f.getparent()
+                        value = values[sheets[item.filename], c.get("r")]
+                        v = c.find(ns + "v")
+                        if v is None:
+                            v = et.SubElement(c, ns + "v")
+                        if isinstance(value, dt.datetime):
+                            value = to_excel(value)
+                        c.set("t", "str" if value is None or isinstance(value, str) else "n")
+                        v.text = "" if value is None else str(value)
+                    body = et.tostring(tree, encoding="utf-8")
+                zout.writestr(item, body)
+        compare(dest, values)
+        lock = check_workbook_locks(BOOK)
+        check(not lock and BOOK.read_bytes() == original, lock or "工作簿已更改")
+        print("Backup", backup_workbook(BOOK))
+        shutil.copymode(BOOK, dest)
+        os.replace(dest, BOOK)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--refresh", action="store_true", help="在副本上重算校验，通过后备份并刷新公式缓存")
+    args = parser.parse_args()
+    before = BOOK.read_bytes()
+    workbook = openpyxl.load_workbook(BOOK)
+    expected = evaluate(workbook)
+    if args.refresh:
+        refresh(workbook, expected, before)
+    compare(BOOK, expected)

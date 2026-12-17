@@ -1,0 +1,130 @@
+{
+  "schema_version": "1.0",
+  "outputs": [
+    {
+      "format": "png",
+      "kind": "raster",
+      "path": "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/fig2_NH4_removal_and_electrical_response.png",
+      "size_bytes": 887469
+    },
+    {
+      "path": "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/fig2_NH4_removal_and_electrical_response.pdf",
+      "format": "pdf",
+      "kind": "vector-container",
+      "size_bytes": 96320
+    },
+    {
+      "path": "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/fig2_NH4_removal_and_electrical_response.svg",
+      "format": "svg",
+      "kind": "vector-container",
+      "size_bytes": 131269
+    }
+  ],
+  "settings": {
+    "formats": [
+      "png",
+      "pdf",
+      "svg"
+    ],
+    "dpi": 600.0,
+    "transparent": false,
+    "tiff_rgb": false,
+    "bbox_inches": null,
+    "pad_inches": 0.1,
+    "facecolor": "white",
+    "font_mode": "truetype",
+    "figure_size_inches": [
+      6.929133858267717,
+      6.220472440944882
+    ],
+    "png_mode": "RGB",
+    "png_dpi": 600.0242
+  },
+  "versions": {
+    "matplotlib": "3.10.8",
+    "pillow": "12.1.1"
+  },
+  "provenance": {
+    "figure_id": "fig2_NH4_removal_and_electrical_response",
+    "raw_data_sources": [
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/原始录入/实验记录录入表.xlsx",
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/PLR_CSV/A01.csv",
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/PLR_CSV/A01R1.csv",
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/PLR_CSV/A02.csv"
+    ],
+    "sha256": {
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/原始录入/实验记录录入表.xlsx": "4b01363743aedc2fa9de82b60b5ec7723b83d4f74e630d6c2c53da33faf87ab9",
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/PLR_CSV/A01.csv": "e13fbbbc3e7588738b5c957f1b60f49c62cca549c393b046188c013959796043",
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/PLR_CSV/A01R1.csv": "fd0305de4a064e005409024fa35e3b8d59dcd7747308cba083d5893109c55cae",
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/PLR_CSV/A02.csv": "5113e578a5f7fa1d8c207f13d724a134849d77569b5622d3da713fc9d2bd5b76",
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/fig2_nh4_kinetics_and_mass_balance_data.csv": "abdb1758d97c18cd6ac13b32ed86865d137a118e5777f56b85b6c612212900ce",
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/generate_thesis_figures.py": "092c6433c706cc5f6c630f67c211c9dcb5e5d6a0860975eeb1f4e74c53a58af8"
+    },
+    "derived_table": "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/fig2_nh4_kinetics_and_mass_balance_data.csv",
+    "calibration": {
+      "k": 0.2645,
+      "b": 0.0043,
+      "r2": 0.9958,
+      "source": "已标定参考方程 (氨氮标准曲线_20261216.png)",
+      "blank_mean": 0.05115,
+      "blank_readings": [
+        0.0524,
+        0.0499
+      ],
+      "clamped_raw_mgN_L": {
+        "90.0": -0.18525519848771282
+      }
+    },
+    "mass_balance_A01": {
+      "V0_mL": 50.0,
+      "Vt_mL": 45.5,
+      "total_sampled_mL": 4.5,
+      "unmeasured_mL": 1.5,
+      "initial_N_mg": 0.8379962192816637,
+      "difference_including_unmeasured_N_mg": 0.8153166351606806,
+      "sampled_N_measured_mg": 0.011584120982986766,
+      "residual_N_mg": 0.01109546313799621,
+      "Rc_pct": 98.54500338371307,
+      "Rm_estimate_pct": 97.29359350327091
+    },
+    "missing_colorimetry_min": [
+      10.0,
+      20.0,
+      45.0
+    ],
+    "window_min": 120.0,
+    "PLR": {
+      "A01": {
+        "Q_window_C": 30.0886,
+        "Q_full_C": 30.2525,
+        "duration_min": 121.0,
+        "n": 243,
+        "start": "2026-12-13 19:17:18",
+        "end": "2026-12-13 21:18:18"
+      },
+      "A01R1": {
+        "Q_window_C": 17.8133,
+        "Q_full_C": 22.6805,
+        "duration_min": 157.0,
+        "n": 315,
+        "start": "2026-12-16 14:49:48",
+        "end": "2026-12-16 17:26:48"
+      },
+      "A02": {
+        "Q_window_C": 0.0,
+        "Q_full_C": 0.0,
+        "duration_min": 120.0,
+        "n": 241,
+        "start": "2026-12-14 13:35:18",
+        "end": "2026-12-14 15:35:18"
+      }
+    },
+    "transformations": [
+      "MAX(0, (A - blank - b) / k * D)",
+      "CH1 recorder scale, gain unverified",
+      "30 s trapezoidal charge from PLR CSV; CH2 excluded"
+    ]
+  },
+  "warnings": [],
+  "notice": "Export completed with explicit settings. This report does not establish visual, accessibility, scientific-integrity, or journal-submission compliance."
+}

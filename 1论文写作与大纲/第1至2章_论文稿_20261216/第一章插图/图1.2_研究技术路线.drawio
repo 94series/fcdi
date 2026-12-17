@@ -1,0 +1,85 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" type="device" compressed="false">
+  <diagram name="图1.2_研究技术路线" id="page1">
+    <mxGraphModel dx="1200" dy="800" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1040" pageHeight="650" math="0" shadow="0" background="#ffffff">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="question" parent="1" vertex="1" value="流动电极除铵及碳材料文献分析" style="rectangle;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;rounded=0;shadow=0;spacing=0;fontFamily=Songti SC;fontSize=24;fontColor=#252E34;fillColor=#EAF1F5;strokeColor=#252E34;strokeWidth=1.9;">
+          <mxGeometry x="232.5" y="12" width="575" height="59" as="geometry"/>
+        </mxCell>
+        <mxCell id="a1" parent="1" vertex="1" value="蟹壳炭制备与氮掺杂" style="rectangle;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;rounded=0;shadow=0;spacing=0;fontFamily=Songti SC;fontSize=22.5;fontColor=#252E34;fillColor=#FFFFFF;strokeColor=#252E34;strokeWidth=1.9;">
+          <mxGeometry x="33.0" y="122" width="454" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="a2" parent="1" vertex="1" value="孔结构、表面化学及电化学表征" style="rectangle;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;rounded=0;shadow=0;spacing=0;fontFamily=Songti SC;fontSize=22.5;fontColor=#252E34;fillColor=#FFFFFF;strokeColor=#252E34;strokeWidth=1.9;">
+          <mxGeometry x="33.0" y="222" width="454" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="a3" parent="1" vertex="1" value="筛选流动电极主体材料" style="rectangle;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;rounded=0;shadow=0;spacing=0;fontFamily=Songti SC;fontSize=22.5;fontColor=#252E34;fillColor=#FFFFFF;strokeColor=#252E34;strokeWidth=1.9;">
+          <mxGeometry x="33.0" y="322" width="454" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="b1" parent="1" vertex="1" value="筛选运行因素与考察范围" style="rectangle;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;rounded=0;shadow=0;spacing=0;fontFamily=Songti SC;fontSize=22.5;fontColor=#252E34;fillColor=#FFFFFF;strokeColor=#252E34;strokeWidth=1.9;">
+          <mxGeometry x="553.0" y="122" width="454" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="b2" parent="1" vertex="1" value="开路、通电及浆料循环试验" style="rectangle;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;rounded=0;shadow=0;spacing=0;fontFamily=Songti SC;fontSize=22.5;fontColor=#252E34;fillColor=#FFFFFF;strokeColor=#252E34;strokeWidth=1.9;">
+          <mxGeometry x="553.0" y="222" width="454" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="b3" parent="1" vertex="1" value="确定评价时间与试验水平" style="rectangle;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;rounded=0;shadow=0;spacing=0;fontFamily=Songti SC;fontSize=22.5;fontColor=#252E34;fillColor=#FFFFFF;strokeColor=#252E34;strokeWidth=1.9;">
+          <mxGeometry x="553.0" y="322" width="454" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="design" parent="1" vertex="1" value="SCC-FCDI 除铵响应面试验&#10;氨氮去除率与单位氮去除电耗" style="rectangle;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;rounded=0;shadow=0;spacing=0;fontFamily=Songti SC;fontSize=24;fontColor=#252E34;fillColor=#EAF1F5;strokeColor=#252E34;strokeWidth=1.9;">
+          <mxGeometry x="182.5" y="435" width="675" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="check" parent="1" vertex="1" value="优选工况复验与实际污水验证" style="rectangle;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;rounded=0;shadow=0;spacing=0;fontFamily=Songti SC;fontSize=22.5;fontColor=#252E34;fillColor=#FFFFFF;strokeColor=#252E34;strokeWidth=1.9;">
+          <mxGeometry x="232.5" y="561" width="575" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="start-a" parent="1" edge="1" source="question" target="a1" style="edgeStyle=none;rounded=0;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#252E34;strokeWidth=2.2;endArrow=open;endFill=0;endSize=12;startArrow=none;startFill=0;startSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="520" y="96"/>
+              <mxPoint x="260" y="96"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="a-1" parent="1" edge="1" source="a1" target="a2" style="edgeStyle=none;rounded=0;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#252E34;strokeWidth=2.2;endArrow=open;endFill=0;endSize=12;startArrow=none;startFill=0;startSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="a-2" parent="1" edge="1" source="a2" target="a3" style="edgeStyle=none;rounded=0;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#252E34;strokeWidth=2.2;endArrow=open;endFill=0;endSize=12;startArrow=none;startFill=0;startSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="start-b" parent="1" edge="1" source="question" target="b1" style="edgeStyle=none;rounded=0;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#252E34;strokeWidth=2.2;endArrow=open;endFill=0;endSize=12;startArrow=none;startFill=0;startSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="520" y="96"/>
+              <mxPoint x="780" y="96"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="b-1" parent="1" edge="1" source="b1" target="b2" style="edgeStyle=none;rounded=0;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#252E34;strokeWidth=2.2;endArrow=open;endFill=0;endSize=12;startArrow=none;startFill=0;startSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="b-2" parent="1" edge="1" source="b2" target="b3" style="edgeStyle=none;rounded=0;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#252E34;strokeWidth=2.2;endArrow=open;endFill=0;endSize=12;startArrow=none;startFill=0;startSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="fa" parent="1" edge="1" source="a3" target="design" style="edgeStyle=none;rounded=0;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#252E34;strokeWidth=2.2;endArrow=open;endFill=0;endSize=12;startArrow=none;startFill=0;startSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.31777777777777777;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="260" y="407"/>
+              <mxPoint x="397" y="407"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fb" parent="1" edge="1" source="b3" target="design" style="edgeStyle=none;rounded=0;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#252E34;strokeWidth=2.2;endArrow=open;endFill=0;endSize=12;startArrow=none;startFill=0;startSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.6822222222222222;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="780" y="407"/>
+              <mxPoint x="643" y="407"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="verify" parent="1" edge="1" source="design" target="check" style="edgeStyle=none;rounded=0;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#252E34;strokeWidth=2.2;endArrow=open;endFill=0;endSize=12;startArrow=none;startFill=0;startSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

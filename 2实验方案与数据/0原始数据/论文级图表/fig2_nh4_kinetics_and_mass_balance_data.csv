@@ -1,0 +1,9 @@
+﻿RunID,sample_id,time_min,actual_vol_uL,aliquot_vol_uL,dilution_D,absorbance_A,final_vol_mL,blank_override_A0,cumulative_sample_mL,blank_mean_A0,delta_A,conc_raw_mgN_L,conc_clamped_mgN_L,apparent_removal_Rc_pct,sampled_N_mg,point_status
+A01,A01-1,0.0,500,500,20.0,0.2771,10.0,,0.5,0.05115,0.22595,16.7599,16.7599,0.00,0.008380,colorimetric_measured
+A01,A01-2,10.0,500,,,,10.0,,1.0,0.05115,,,,,,conductivity_only_no_colorimetry
+A01,A01-3,20.0,500,,,,10.0,,1.5,0.05115,,,,,,conductivity_only_no_colorimetry
+A01,A01-4,30.0,500,500,20.0,0.1166,10.0,,2.0,0.05115,0.06545,4.6238,4.6238,72.41,0.002312,colorimetric_measured
+A01,A01-5,45.0,500,,,,10.0,,2.5,0.05115,,,,,,conductivity_only_no_colorimetry
+A01,A01-6,60.0,500,500,20.0,0.0726,10.0,,3.0,0.05115,0.02145,1.2968,1.2968,92.26,0.000648,colorimetric_measured
+A01,A01-7,90.0,500,500,20.0,0.0530,10.0,,3.5,0.05115,0.00185,-0.1853,0.0000,100.00,0.000000,clamped_below_intercept
+A01,A01-8,120.0,1000,1000,10.0,0.0619,10.0,,4.5,0.05115,0.01075,0.2439,0.2439,98.55,0.000244,colorimetric_measured

@@ -1,0 +1,266 @@
+name: 图1.2_研究技术路线
+width: 1040
+height: 650
+nodes:
+- id: question
+  x: 232.5
+  y: 12
+  w: 575
+  h: 59
+  text: 流动电极除铵及碳材料文献分析
+  fill: '#EAF1F5'
+  stroke: '#252E34'
+  font: 24
+  thick: 1.9
+  color: '#252E34'
+  extra: ''
+  shape: rectangle
+- id: a1
+  x: 33.0
+  y: 122
+  w: 454
+  h: 60
+  text: 蟹壳炭制备与氮掺杂
+  fill: '#FFFFFF'
+  stroke: '#252E34'
+  font: 22.5
+  thick: 1.9
+  color: '#252E34'
+  extra: ''
+  shape: rectangle
+- id: a2
+  x: 33.0
+  y: 222
+  w: 454
+  h: 60
+  text: 孔结构、表面化学及电化学表征
+  fill: '#FFFFFF'
+  stroke: '#252E34'
+  font: 22.5
+  thick: 1.9
+  color: '#252E34'
+  extra: ''
+  shape: rectangle
+- id: a3
+  x: 33.0
+  y: 322
+  w: 454
+  h: 60
+  text: 筛选流动电极主体材料
+  fill: '#FFFFFF'
+  stroke: '#252E34'
+  font: 22.5
+  thick: 1.9
+  color: '#252E34'
+  extra: ''
+  shape: rectangle
+- id: b1
+  x: 553.0
+  y: 122
+  w: 454
+  h: 60
+  text: 筛选运行因素与考察范围
+  fill: '#FFFFFF'
+  stroke: '#252E34'
+  font: 22.5
+  thick: 1.9
+  color: '#252E34'
+  extra: ''
+  shape: rectangle
+- id: b2
+  x: 553.0
+  y: 222
+  w: 454
+  h: 60
+  text: 开路、通电及浆料循环试验
+  fill: '#FFFFFF'
+  stroke: '#252E34'
+  font: 22.5
+  thick: 1.9
+  color: '#252E34'
+  extra: ''
+  shape: rectangle
+- id: b3
+  x: 553.0
+  y: 322
+  w: 454
+  h: 60
+  text: 确定评价时间与试验水平
+  fill: '#FFFFFF'
+  stroke: '#252E34'
+  font: 22.5
+  thick: 1.9
+  color: '#252E34'
+  extra: ''
+  shape: rectangle
+- id: design
+  x: 182.5
+  y: 435
+  w: 675
+  h: 75
+  text: 'SCC-FCDI 除铵响应面试验
+
+    氨氮去除率与单位氮去除电耗'
+  fill: '#EAF1F5'
+  stroke: '#252E34'
+  font: 24
+  thick: 1.9
+  color: '#252E34'
+  extra: ''
+  shape: rectangle
+- id: check
+  x: 232.5
+  y: 561
+  w: 575
+  h: 60
+  text: 优选工况复验与实际污水验证
+  fill: '#FFFFFF'
+  stroke: '#252E34'
+  font: 22.5
+  thick: 1.9
+  color: '#252E34'
+  extra: ''
+  shape: rectangle
+edges:
+- id: start-a
+  start: question
+  end: a1
+  via:
+  - - 520
+    - 96
+  - - 260
+    - 96
+  exit:
+  - 0.5
+  - 1
+  entry:
+  - 0.5
+  - 0
+  color: '#252E34'
+  sw: 2.2
+  arrow: true
+  other: false
+- id: a-1
+  start: a1
+  end: a2
+  via: []
+  exit:
+  - 0.5
+  - 1
+  entry:
+  - 0.5
+  - 0
+  color: '#252E34'
+  sw: 2.2
+  arrow: true
+  other: false
+- id: a-2
+  start: a2
+  end: a3
+  via: []
+  exit:
+  - 0.5
+  - 1
+  entry:
+  - 0.5
+  - 0
+  color: '#252E34'
+  sw: 2.2
+  arrow: true
+  other: false
+- id: start-b
+  start: question
+  end: b1
+  via:
+  - - 520
+    - 96
+  - - 780
+    - 96
+  exit:
+  - 0.5
+  - 1
+  entry:
+  - 0.5
+  - 0
+  color: '#252E34'
+  sw: 2.2
+  arrow: true
+  other: false
+- id: b-1
+  start: b1
+  end: b2
+  via: []
+  exit:
+  - 0.5
+  - 1
+  entry:
+  - 0.5
+  - 0
+  color: '#252E34'
+  sw: 2.2
+  arrow: true
+  other: false
+- id: b-2
+  start: b2
+  end: b3
+  via: []
+  exit:
+  - 0.5
+  - 1
+  entry:
+  - 0.5
+  - 0
+  color: '#252E34'
+  sw: 2.2
+  arrow: true
+  other: false
+- id: fa
+  start: a3
+  end: design
+  via:
+  - - 260
+    - 407
+  - - 397
+    - 407
+  exit:
+  - 0.5
+  - 1
+  entry:
+  - 0.31777777777777777
+  - 0
+  color: '#252E34'
+  sw: 2.2
+  arrow: true
+  other: false
+- id: fb
+  start: b3
+  end: design
+  via:
+  - - 780
+    - 407
+  - - 643
+    - 407
+  exit:
+  - 0.5
+  - 1
+  entry:
+  - 0.6822222222222222
+  - 0
+  color: '#252E34'
+  sw: 2.2
+  arrow: true
+  other: false
+- id: verify
+  start: design
+  end: check
+  via: []
+  exit:
+  - 0.5
+  - 1
+  entry:
+  - 0.5
+  - 0
+  color: '#252E34'
+  sw: 2.2
+  arrow: true
+  other: false
