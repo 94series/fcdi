@@ -8,15 +8,19 @@ const F=(east=song)=>({ascii:T,hAnsi:T,eastAsia:east,cs:T});
 const K='000000',size=24,margin=1701,textW=8504;
 const no={style:B.NONE,size:0,color:'FFFFFF'},rule=(pt)=>({style:B.SINGLE,size:pt,color:'000000',space:0});
 const supermap={'⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁻':'−','⁺':'+'};
-const submap={'₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9'};
+const submap={'ₐ':'a','₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9'};
 const sp=(b=0,a=0,line=400,exact=true)=>({before:b,after:a,line,lineRule:exact?L.EXACT:L.AUTO});
 const text=(s,z=24,e=song,b=false,o={})=>new TextRun({text:s,font:F(e),size:z,color:K,bold:b,...o});
 function parts(s,z=24,e=song,b=false,links=true){
  const buf=[];
  if(links)s=s.replace(/(\d) (?=(?:mg|g|mL|μS|μm|kWh|mmol|F|mV|cm|m²|V|℃|A|h|d|min)(?:\b|\/|·|²|³|⁻|℃))/g,'$1\u00a0').replace(/mg N\/L/g,'mg\u00a0N/L').replace(/kg N/g,'kg\u00a0N');
  // 英文与数值采用西文字体，化学式通过 Word 上、下标属性实现。
- for(const q of s.split(/(\[[0-9,\-]+\]|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+|[₀₁₂₃₄₅₆₇₈₉]+)/g).filter(Boolean)){
-  if(links&&q.startsWith('[')&&/\d/.test(q)){
+ for(const q of s.split(/(⟦[^⟧]+⟧|\[[0-9,\-]+\]|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+|[ₐ₀₁₂₃₄₅₆₇₈₉]+)/g).filter(Boolean)){
+  if(q.startsWith('⟦')){
+   const [base,sub]=q.slice(1,-1).split(';');
+   buf.push(text(base,z,e,b,{italics:base!=='SEC'}));
+   if(sub)buf.push(text(sub,z,e,b,{subScript:true,italics:sub==='i'}));
+  }else if(links&&q.startsWith('[')&&/\d/.test(q)){
    const ids=q.match(/\d+/g);
    ids.forEach((n,i)=>{
     const part=(i===0?'[':',')+n+(i+1===ids.length?']':'');
@@ -82,6 +86,11 @@ for(const [i,u] of src.body.entries()){
   let en=u.s.startsWith('（')&&u.s[2]==='）';
   list.push(para(parts(u.s),{style:'MainCN',...plain,indent:en?{left:720,hanging:720}:{firstLine:480},keepNext:!!u.keep,pageBreakBefore:!!u.page}));
  }else if(u.t==='fig')picture(u);
+ else if(u.t==='eq'){
+  const w=u.w*96/25.4;
+  const eq=new ImageRun({type:'png',data:fs.readFileSync(u.path),transformation:{width:w,height:w*u.ratio},altText:{name:'式'+u.n,title:'式'+u.n,description:'式'+u.n}});
+  list.push(para([text('\t'),eq,text('\t('+u.n+')')],{alignment:A.LEFT,tabStops:[{type:TabStopType.CENTER,position:textW/2},{type:TabStopType.RIGHT,position:textW}],spacing:sp(90,90,240,false),keepLines:true}));
+ }
  else if(u.t==='tab')table(u);
 }
 list.push(heading('参考文献',1,true));
@@ -92,7 +101,7 @@ for (const r of src.books){
   const doi=split[1].slice(0,-1);
   a.push(text(' DOI:',24),new ExternalHyperlink({link:'https://doi.org/'+doi,children:[text(doi,24,song,false,{underline:{type:'none'}})]}),text('.',24));
  }
- list.push(para([ref,text('\t',24),...a],{style:'CUGReference',pageBreakBefore:[8,15,22,29].includes(r.i),indent:{left:480,hanging:480},tabStops:[{type:TabStopType.LEFT,position:480}],spacing:sp(),alignment:A.LEFT,keepLines:true}));
+ list.push(para([ref,text('\t',24),...a],{style:'CUGReference',indent:{left:480,hanging:480},tabStops:[{type:TabStopType.LEFT,position:480}],spacing:sp(0,65),alignment:A.LEFT,keepLines:true}));
 }
 const doc=new Document({creator:'程思博',title:src.title,description:'第一章　绪论　第二章　FCDI 除铵的电极材料选择与运行参数分析',styles:style,evenAndOddHeaderAndFooters:true,
  sections:[{properties:{page:{size:{width:11906,height:16838,orientation:PageOrientation.PORTRAIT},margin:{left:margin,right:margin,top:margin,bottom:margin,header:1417,footer:1134,gutter:0},pageNumbers:{start:1}}},headers:{default:header(false),even:header(true)},children:list}]});

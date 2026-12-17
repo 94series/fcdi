@@ -91,7 +91,13 @@ def timeplot():
             a.set_xlabel('初始氨氮浓度 / (mg N·L⁻¹)')
         else:
             a.set_xticks([.5,1,2,3,4],['0.5','1.0','2.0','3.0','4.0']);a.set_xlim(.25,4.25)
-            a.set_xlabel('电极液 NaHCO₃ 浓度 / (g·L⁻¹)')
+            from matplotlib.offsetbox import AnchoredOffsetbox, HPacker, TextArea
+            parts = ['电极液 ', r'$\mathrm{NaHCO_3}$', ' 浓度 / (g·L⁻¹)']
+            label = HPacker(children=[TextArea(s, textprops={'size':9.5}) for s in parts],
+                            align='baseline', pad=0, sep=0)
+            a.add_artist(AnchoredOffsetbox(loc='upper center', child=label,
+                bbox_to_anchor=(.5, -.135), bbox_transform=a.transAxes,
+                frameon=False, pad=0, borderpad=0))
         a.legend(loc='lower center',bbox_to_anchor=(.575,1.028),borderaxespad=0,ncol=len(times),handlelength=1.48,columnspacing=.98,fontsize=8.1)
     aa[0].set_ylabel('氨氮去除率 / %')
     finish(f,'图2.2_评价时间与氨氮去除率')
