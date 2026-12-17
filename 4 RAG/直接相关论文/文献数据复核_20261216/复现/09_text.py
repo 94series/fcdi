@@ -74,7 +74,7 @@ def inline(m):
 for chap in (1,2):
     lines=iter((HERE/f'第{chap}章_正文.md').read_text().splitlines())
     for l in lines:
-        l=l.strip()
+        l=l.strip().replace('（evidence_quote）', '')
         if not l:continue
         if l=='$$':
             rows=[]
@@ -116,6 +116,89 @@ for i,k in enumerate(citeorder,1):
     books.append(dict(k=k,i=i,b=b))
 write_csv(TABLE/'12_章节引文对照.csv',result)
 data=dict(title='氮掺杂蟹壳炭流动电极电容去离子分离回收废水中铵的性能与响应面优化',body=blocks,books=books)
+# 同一份表格数据同时供 Word 和独立 Markdown 使用。
+glossary="""# 主要符号与缩略语对照表
+
+## 主要缩略语对照表
+
+缩略语|英文全称|中文名称
+AC|Activated carbon|活性炭
+AEM|Anion exchange membrane|阴离子交换膜
+BBD|Box–Behnken design|Box–Behnken 试验设计
+BET|Brunauer–Emmett–Teller method|布鲁纳–埃米特–特勒法
+CB|Carbon black|炭黑
+CDI|Capacitive deionization|电容去离子
+CE|Charge efficiency|电荷效率
+CEM|Cation exchange membrane|阳离子交换膜
+CF|Concentration factor|富集倍数
+CV|Cyclic voltammetry|循环伏安法
+DO|Dissolved oxygen|溶解氧
+ED|Electrodialysis|电渗析
+EIS|Electrochemical impedance spectroscopy|电化学阻抗谱
+FCDI|Flow-electrode capacitive deionization|流动电极电容去离子
+FTIR|Fourier transform infrared spectroscopy|傅里叶变换红外光谱
+GCD|Galvanostatic charge–discharge|恒流充放电
+HRTEM|High-resolution transmission electron microscopy|高分辨透射电子显微术
+ICC|Isolated closed cycle|独立闭合循环
+MCDI|Membrane capacitive deionization|膜电容去离子
+NCS|Nitrogen-doped crab shell carbon|氮掺杂蟹壳炭
+OC|Open cycle / open circuit|开式循环／外电路开路
+RSM|Response surface methodology|响应面法
+SC|Single cycle|单循环
+SCC|Short-circuited closed cycle|短路闭合循环
+⟦SEC;N⟧|Specific energy consumption for nitrogen removal|单位氮去除能耗
+SEM|Scanning electron microscopy|扫描电子显微术
+VFA|Volatile fatty acid|挥发性脂肪酸
+XPS|X-ray photoelectron spectroscopy|X 射线光电子能谱
+XRD|X-ray diffraction|X 射线衍射
+
+## 主要符号及物理量说明表
+
+符号|物理意义|单位
+⟦α;NH₄⁺⟧，⟦α;NH₃⟧|铵离子、游离氨分别占总氨的摩尔分数|1
+pH|溶液的酸碱度|1
+⟦K;a⟧，p⟦K;a⟧|铵离子的酸解离常数及其负常用对数|1
+⟦T;⟧|热力学温度|K
+⟦C;feed,0⟧，⟦C;feed,t⟧|淡水侧初始及运行至 t 时的氨氮质量浓度|mg N/L
+⟦C;slurry,t⟧|运行至 t 时浆料液相的氨氮质量浓度|mg N/L
+⟦V;f⟧|淡水侧循环水体积|L
+⟦R;⟧|按淡水侧浓度降幅计算的氨氮去除率|%
+⟦Δm;N⟧|淡水侧去除的氮量（扣除取样带出的氮）|mg N
+⟦A;⟧|铵迁移所经阳离子交换膜的有效面积|m²
+⟦t;⟧|运行时间|min
+⟦v;N⟧|单位有效膜面积的平均除铵速率|mg N/(m²·min)
+⟦t;s⟧，⟦τ;⟧|评价时段的秒数、电流积分的时间变量|s
+⟦I;⟧(⟦τ;⟧)|外电路瞬时电流|A
+⟦U;⟧，⟦U;⟧(⟦τ;⟧)|电池两端电压及其瞬时值|V
+⟦F;⟧|法拉第常数（96 485 C/mol）|C/mol
+⟦M;N⟧，⟦M;i⟧|氮与组分 i 的摩尔质量|g/mol
+CE|以淡水侧氨氮去除量计算的电荷效率|%
+⟦SEC;N⟧|电化学单元去除单位质量氮的耗电量|kWh/kg N
+CF|浆料液相与初始进水的氨氮浓度比|1
+⟦C;N⟧|以氮计的氨氮质量浓度|mg N/L
+⟦C;i⟧|铵离子或铵盐组分 i 的质量浓度|mg/L
+⟦ν;N⟧|每个离子或化学式单元所含的氮原子数|1
+⟦m;C⟧，⟦m;add⟧，⟦m;el⟧|主体炭、固体导电添加剂和电极液的质量|g
+⟦w;s⟧|浆料中总固体的质量分数|%
+⟦R;NH₄⁺⟧，⟦R;Na⁺⟧|同一时段内铵离子与钠离子的去除率|%
+⟦S;NH₄⁺/Na⁺⟧|铵对钠的选择性系数|1
+⟦R;m⟧|经取样修正的氨氮质量去除率|%
+⟦m;carbon⟧|主体炭与炭黑的总质量|g
+⟦L;0⟧|单位总碳质量对应的初始进水氮量|mg N/g
+⟦q;t⟧|运行至 t 时单位总碳质量对应的去除氮量|mg N/g
+"""
+data['front']=[]
+md=['# 主要符号与缩略语对照表']
+for block,widths in zip(glossary.split('\n## ')[1:],([13,55,32],[23,57,20]),strict=True):
+    title,content=block.strip().split('\n\n')
+    rows=[line.split('|') for line in content.splitlines()]
+    data['front'].append(dict(c=title,widths=widths,rows=rows,front=True))
+    md.extend(['','## '+title,''])
+    for j,row in enumerate(rows):
+        line='| '+' | '.join(row)+' |'
+        md.append(re.sub(r'⟦([^;]+);([^⟧]*)⟧',lambda m:m[1]+('<sub>'+m[2]+'</sub>' if m[2] else ''),line))
+        if not j:md.append('|:---:|:---|:---|')
+(WORK/'主要符号与缩略语对照表.md').write_text('\n'.join(md)+'\n')
 save(WORK/'draft.json',data)
 print(len(blocks),'个正文块',len(citeorder),'篇文献',len([u for u in blocks if u['t']=='fig']),'图',len([u for u in blocks if u['t']=='tab']),'表')
 

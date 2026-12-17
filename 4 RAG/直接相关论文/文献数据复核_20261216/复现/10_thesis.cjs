@@ -62,16 +62,17 @@ function note(r){
  list.push(para(parts('注　'+r.note,19),{style:'CUGNote',spacing:sp(55,100,290),keepLines:true,indent:{left:380,hanging:380}}));
 }
 function table(r){
- caption(r,false);
+ if(!r.front)caption(r,false);
  const ww=r.widths.map(q=>Math.round(textW*q/100));ww[ww.length-1]+=textW-ww.reduce((a,b)=>a+b);
  const rows=r.rows.map((cells,j)=>new TableRow({cantSplit:true,tableHeader:!j,children:cells.map((val,i)=>{
   let total=r.n==='2.1'&&j===r.rows.length-1;
   let align=(j&&r.n==='2.1'&&i===2)?A.LEFT:A.CENTER;
+  if(r.front&&j&&(i===1||i===2&&r.widths[0]===13))align=A.LEFT;
   return new TableCell({width:{size:ww[i],type:W.DXA},verticalAlign:VerticalAlign.CENTER,
    borders:{top:j===0?rule(10):(total?rule(4):no),bottom:j===0?rule(5):(j===r.rows.length-1?rule(10):no),left:no,right:no},
-   children:[para(parts(val,21,song,j===0),{style:'CUGCell',alignment:align,keepLines:true,keepNext:j<r.rows.length-1||!!r.note,widowControl:false,spacing:sp(0,0,300)})]});
+   children:[para(parts(val,r.front?20:21,song,j===0),{style:'CUGCell',alignment:align,keepLines:true,keepNext:j<r.rows.length-1||!!r.note,widowControl:false,spacing:sp(0,0,300)})]});
  })}));
- list.push(new Table({rows,alignment:A.CENTER,layout:TL.FIXED,columnWidths:ww,width:{size:textW,type:W.DXA},margins:{left:70,right:70,top:65,bottom:65},borders:{top:no,bottom:no,left:no,right:no,insideHorizontal:no,insideVertical:no}}));
+ list.push(new Table({rows,alignment:A.CENTER,layout:TL.FIXED,columnWidths:ww,width:{size:textW,type:W.DXA},margins:{left:70,right:70,top:r.front?36:65,bottom:r.front?36:65},borders:{top:no,bottom:no,left:no,right:no,insideHorizontal:no,insideVertical:no}}));
  note(r);
 }
 function picture(r){
@@ -80,8 +81,13 @@ function picture(r){
  list.push(para([im],{alignment:A.CENTER,keepNext:true,keepLines:true,spacing:sp(120,0,240,false),widowControl:false}));
  caption(r,true);note(r);
 }
+for(const [i,r] of src.front.entries()){
+ if(!i)list.push(para(parts('主要符号与缩略语对照表',32,hei,true),{alignment:A.CENTER,keepNext:true,spacing:sp(160,100,460)}));
+ list.push(para(parts(r.c,26,hei,true),{alignment:A.CENTER,keepNext:true,pageBreakBefore:i>0,spacing:sp(i?180:0,130,400)}));
+ table(r);
+}
 for(const [i,u] of src.body.entries()){
- if(u.t[0]==='h')list.push(heading(u.s,Number(u.t[1]),u.t==='h1'&&i!==0));
+ if(u.t[0]==='h')list.push(heading(u.s,Number(u.t[1]),u.t==='h1'));
  else if(u.t==='p'){
   let en=u.s.startsWith('（')&&u.s[2]==='）';
   list.push(para(parts(u.s),{style:'MainCN',...plain,indent:en?{left:720,hanging:720}:{firstLine:480},keepNext:!!u.keep,pageBreakBefore:!!u.page}));

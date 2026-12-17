@@ -22,7 +22,7 @@ for n,(r,b)in enumerate(zip(refs,s['books']),1):
     assert Path(r['主文路径']).parts[0]=='5全部文献'
 ns={'w':'http://schemas.openxmlformats.org/wordprocessingml/2006/main','wp':'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'}
 def check_prose(t):
-    assert '_' not in re.sub(r'https?://\S+|DOI:\S+|evidence_quote','',t)
+    assert '_' not in t
     assert '1.1含铵废水处理与铵资源回收' in ''.join(t.split())
 assert refs[65]['文献编号']=='L37' and 'Ca²⁺/Na⁺' in refs[65]['书目信息']
 with ZipFile(WORK/'body.docx') as z:
@@ -45,8 +45,18 @@ with ZipFile(WORK/'body.docx') as z:
     assert set(links)==set(names) and list(dict.fromkeys(links))==names
     assert all(t.strip('[],')==a[3:]for a,t in zip(links,q('//w:hyperlink[@w:anchor]//w:t/text()'),strict=True))
     assert len(set(q('//wp:docPr/@id')))==len(q('//wp:inline'))==20
-    assert len(q('//w:tbl'))==4 and len(q('//w:pStyle[@w:val="Heading1"]'))==3
+    assert len(q('//w:tbl'))==6 and len(q('//w:pStyle[@w:val="Heading1"]'))==3
     assert len(q('//w:tbl[last()]/w:tr[3]/w:tc[not(.//w:t/text())]'))==3
+    counts=[len(tab['rows'])-1 for tab in s['front']]
+    assert counts==[29,31]
+    assert [len(tab.findall('w:tr',ns))-1 for tab in q('//w:tbl')[:2]]==counts
+    for tab in q('//w:tbl')[:2]:
+        assert tab.xpath('w:tr[1]/w:trPr/w:tblHeader',namespaces=ns)
+        assert tab.xpath('.//w:vertAlign[@w:val="subscript"]',namespaces=ns)
+    front_pairs=Counter(re.findall(r'⟦([^;]+);([^⟧]+)⟧',str(s['front'])))
+    assert required+front_pairs<=pairs
+    glossary='主要符号与缩略语对照表.md'
+    assert not re.search(r'[_$\\⟦⟧]',(WORK/glossary).read_text())
     rels=ET.fromstring(z.read('word/_rels/document.xml.rels'))
     doi={r.get('Target').lower() for r in rels if r.get('TargetMode')=='External'}
     assert doi=={'https://doi.org/'+v['DOI'].lower() for v in refs if v['DOI']}
@@ -54,8 +64,8 @@ with ZipFile(WORK/'body.docx') as z:
     assert len(imgs)==20
     fig=[x for x in s['body'] if x['t']=='fig']
     eq=[x for x in s['body'] if x['t']=='eq']
-    for items,counts in [(fig,(5,4)),(eq,(8,3)),([x for x in s['body'] if x['t']=='tab'],(2,2))]:
-        assert [x['n'] for x in items]==[f'{c}.{i+1}' for c,n in enumerate(counts,1) for i in range(n)]
+    for items,chapter_counts in [(fig,(5,4)),(eq,(8,3)),([x for x in s['body'] if x['t']=='tab'],(2,2))]:
+        assert [x['n'] for x in items]==[f'{c}.{i+1}' for c,n in enumerate(chapter_counts,1) for i in range(n)]
     expected=[]
     media={r.get('Id'):r.get('Target') for r in rels}
     embeds=q('//*[local-name()="blip"]/@*[local-name()="embed"]')
@@ -89,6 +99,11 @@ with fitz.open(WORK/'body.pdf') as doc:
     assert not re.search(raw,''.join(text))
     assert all(len(t)>120 or 'Fig.' in t for t in text)
     assert all('分离回收' in t for t in text[1::2])
+    assert titles[0][2]==3 and '主要符号与缩略语对照表' in text[0]
+    for i,tab in enumerate(s['front']):
+        assert tab['c'] in text[i]
+        for row in tab['rows']:
+            assert ''.join(row[1].split()) in text[i],row
     eqpages={}
     for e in eq:
         pages=[p for p in doc if '('+e['n']+')' in text[p.number]]
@@ -139,13 +154,13 @@ with fitz.open(WORK/'body.pdf') as doc:
         assert {'STSongti-SC-Regular','STHeitiSC-Medium','TimesNewRomanPSMT'}<=fonts
 results=read_csv(TABLE/'05_指标长表.csv');plot=read_csv(FIG/'作图数据.csv')
 assert all(t['核对方式']!='另查原页'for t in read_csv(TABLE/'08_原文定位.csv'))
-checks=dict(文件总数=len(read_csv(TABLE/'02_文件对应.csv')),文献记录=len(lib),纳入=sum(v['文献组']!='未纳入'for v in lib.values()),原始研究=len(set(t['编号']for t in results)),试验与配方=len(read_csv(TABLE/'04_实验组.csv')),指标条目=len(results),图中数据=len(plot),图中数据来源=dict(Counter(x['取值方式']for x in plot)),页数=npage,插图数=len(fig),表格数=4,公式数=len(eq),公式页码=eqpages,未解析引文键=0,公式源码残留=0,正文下划线残留=0,行内变量下标=sum(required.values()),图表页码=labels,文献条数=len(refs),已核对内部引文跳转=len(links),外部DOI条数=len(doi),设计矩阵=load(WORK/'设计核对.json'))
+checks=dict(文件总数=len(read_csv(TABLE/'02_文件对应.csv')),文献记录=len(lib),纳入=sum(v['文献组']!='未纳入'for v in lib.values()),原始研究=len(set(t['编号']for t in results)),试验与配方=len(read_csv(TABLE/'04_实验组.csv')),指标条目=len(results),图中数据=len(plot),图中数据来源=dict(Counter(x['取值方式']for x in plot)),页数=npage,插图数=len(fig),表格数=6,前置表数据行数=counts,公式数=len(eq),公式页码=eqpages,未解析引文键=0,公式源码残留=0,正文下划线残留=0,行内变量下标=sum(required.values()),图表页码=labels,文献条数=len(refs),已核对内部引文跳转=len(links),外部DOI条数=len(doi),设计矩阵=load(WORK/'设计核对.json'))
 print(checks)
 save(WORK/'本次校验.json',checks)
 if '--publish' in sys.argv or '--publish-doc' in sys.argv:
     bk='FCDI除铵及材料机理文献数据.xlsx'
     if '--publish' in sys.argv:assert (WORK/bk).is_file()
-    for a,b in [(WORK/'body.docx',DOC/'第一章与第二章_含图表.docx'),(WORK/'body.pdf',DOC/'第一章与第二章_排版预览.pdf'),(WORK/bk,DATA/bk),(WORK/'本次校验.json',HERE/'本次校验.json')]:
+    for a,b in [(WORK/glossary,DOC/glossary),(WORK/'body.docx',DOC/'第一章与第二章_含图表.docx'),(WORK/'body.pdf',DOC/'第一章与第二章_排版预览.pdf'),(WORK/bk,DATA/bk),(WORK/'本次校验.json',HERE/'本次校验.json')]:
         if a==WORK/bk and '--publish' not in sys.argv:continue
         t=b.with_suffix(b.suffix+'.part')
         shutil.copyfile(a,t)
