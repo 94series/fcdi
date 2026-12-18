@@ -15,7 +15,7 @@ def normalize_word():
     doc=ET.fromstring(parts['word/document.xml'])
     # docx-js 9.6.1 为每段书签和各插图重复给出相同 ID。按文档顺序重新分配。
     starts=list(doc.iter(W+'bookmarkStart'));ends=list(doc.iter(W+'bookmarkEnd'))
-    assert len(starts)==len(ends)==81
+    assert len(starts)==len(ends)==len(load(WORK/'draft.json')['books'])
     for i,(u,v) in enumerate(zip(starts,ends),1):
         assert u.getparent()==v.getparent() and u.get(W+'name')=='Ref'+str(i)
         u.set(W+'id',str(i));v.set(W+'id',str(i))
@@ -57,4 +57,11 @@ if __name__=='__main__':
     import pymupdf
     with pymupdf.open(WORK/'body.pdf') as pdf:
         assert len([h for h in pdf.get_toc() if h[0]==1])==6
+        pages=[h[2] for h in pdf.get_toc()]
+    subprocess.run([os.environ.get('FCDI_NODE','node'),str(HERE/'10_thesis.cjs')],check=True,
+                   env=dict(os.environ,FCDI_TOC_PAGES=json.dumps(pages)))
+    normalize_word()
+    render()
+    with pymupdf.open(WORK/'body.pdf') as pdf:
+        assert pages==[h[2] for h in pdf.get_toc()]
         print('PDF',len(pdf),'页')

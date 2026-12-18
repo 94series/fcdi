@@ -54,7 +54,14 @@ for n,doi in proposal_doi.items():
     if n==13:authors='JEON S-I, PARK H-R, YEO J-G, et al'
     extra[k]=f'{authors}. {title}[J]. {j} DOI:{doi}.'
     lib[k]={'本地来源':rel(proposal),'DOI':doi}
+chinese={
+    'CN2023':'生态环境部. 2023年生态环境统计年报[R]. 北京: 生态环境部, 2024.',
+    'GB18918':'国家环境保护总局, 国家质量监督检验检疫总局. 城镇污水处理厂污染物排放标准: GB 18918—2002[S]. 北京: 中国环境科学出版社, 2002.',
+    'GB3838':'国家环境保护总局, 国家质量监督检验检疫总局. 地表水环境质量标准: GB 3838—2002[S]. 北京: 中国环境科学出版社, 2002.',
+}
+for k in chinese:lib[k]={'DOI':'','本地来源':''}
 def bibliography(k):
+    if k in chinese:return chinese[k]
     if k in extra:return extra[k]
     if k=='EMERSON1975':return 'EMERSON K, RUSSO R C, LUND R E, et al. Aqueous ammonia equilibrium calculations: Effect of pH and temperature[J]. Journal of the Fisheries Research Board of Canada, 1975, 32(12): 2379-2383. DOI:10.1139/f75-274.'
     if k in ('M18','R10'):
@@ -143,6 +150,7 @@ for chap in range(1,6):
         blocks.append(dict(t='p',s=refs(l)))
 result=[];books=[]
 origin=defaultdict(list)
+for k in chinese:origin[k].append('作者提供的核定书目：'+chinese[k])
 origin['EMERSON1975'].append('式（1.3）温度关系，期刊页码 2379–2383，按 DOI 核对书目')
 for name in ('04_实验组.csv','09_综述及方法.csv'):
     for row in read_csv(TABLE/name):origin[row['编号']].append(row['原文位置'])

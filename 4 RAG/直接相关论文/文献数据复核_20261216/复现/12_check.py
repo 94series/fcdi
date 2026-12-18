@@ -11,9 +11,13 @@ refs=read_csv(TABLE/'12_章节引文对照.csv');lib=library()
 sources='\n'.join((HERE/f'第{c}章_正文.md').read_text() for c in range(1,6))
 keys=[k for group in re.findall(r'\{\{(.*?)\}\}',sources) for k in group.split(',')]
 assert list(dict.fromkeys(keys))==[b['k'] for b in s['books']]
-assert len(refs)==len(s['books'])==81 and len(set(keys))==81
+assert len(refs)==len(s['books'])==84 and len(set(keys))==84
 for n,(r,b)in enumerate(zip(refs,s['books']),1):
     assert r['文献编号']==b['k'] and r['引文序号']==f'[{n}]' and r['原文定位'] and r['引用位置']
+    if b['k'] in ('CN2023','GB18918','GB3838'):
+        assert not r['DOI'] and not r['主文路径']
+        assert r['书目信息']==b['b'] and r['原文定位'].endswith(b['b'])
+        continue
     if b['k']=='EMERSON1975':
         assert r['DOI']=='10.1139/f75-274' and r['DOI'] in b['b'] and not r['主文路径']
         continue
@@ -38,13 +42,15 @@ with ZipFile(WORK/'body.docx') as z:
         if name.startswith('word/header') and name.endswith('.xml'):
             assert not re.search(r'第1至2章|Gemini|Antigravity|Codex|AGY',''.join(ET.fromstring(z.read(name)).itertext()))
     assert '第1至5章' in z.read('docProps/core.xml').decode()
-    assert q('//w:r[w:rPr/w:b]/w:t[contains(.,"常规粉体表征")]')
+    bold=q('//w:r[w:rPr/w:b[not(@w:val="false" or @w:val="0")]]/w:t/text()')
+    for span in re.findall(r'\*\*([^*]+)\*\*',sources):
+        assert span in ''.join(bold),span
     assert q('//w:t[contains(.,"deepseek-v4.1-flash")]') and q('//w:t[contains(.,"Peak Table")]')
     ref66=q(f'//w:p[.//w:bookmarkStart[@w:name="Ref{idx}"]]')[0]
     assert 'Ca2+/Na+' in ''.join(ref66.itertext())
     assert '2+' in ref66.xpath('.//w:r[w:rPr/w:vertAlign[@w:val="superscript"]]/w:t/text()',namespaces=ns)
     paragraphs=[''.join(x.itertext()) for x in q('//w:p')]
-    for n in range(1,82):
+    for n in range(1,len(refs)+1):
         assert any(t.startswith(f'[{n}]') and len(t)>40 for t in paragraphs)
     slots=[x['s'] for x in s['body'] if x['t']=='slot']
     assert len(slots)==16
@@ -115,7 +121,7 @@ with fitz.open(WORK/'body.pdf') as doc:
     check_prose('\n'.join(p.get_text() for p in doc))
     assert not re.search(raw,''.join(text))
     assert all('分离回收' in t for t in text[1::2])
-    assert titles[0][2]==4 and '主要符号与缩略语对照表' in text[1]
+    assert titles[0][2]==6 and '目录' in text[3] and '目录（续）' in text[4] and '主要符号与缩略语对照表' in text[1]
     for i,tab in enumerate(s['front']):
         assert tab['c'] in text[i+1]
         for row in tab['rows']:
@@ -196,7 +202,7 @@ if '--publish' in sys.argv or '--publish-doc' in sys.argv:
         t.replace(b)
     desk=BASE/'00_我的工作台/05_最新可交稿'
     for f in dest.iterdir():
-        if f.suffix in ('.docx','.pdf'):
+        if f.name in ('学位论文初稿_第1至5章_含图表.docx','学位论文初稿_第1至5章_排版预览.pdf'):
             link=desk/f.name
             if link.is_symlink():link.unlink()
             link.symlink_to(os.path.relpath(f,desk))

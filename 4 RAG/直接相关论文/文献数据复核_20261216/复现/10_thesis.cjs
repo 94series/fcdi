@@ -141,6 +141,15 @@ for(const [i,r] of src.front.entries()){
  list.push(para(parts(r.c,26,hei,true),{alignment:A.CENTER,keepNext:true,pageBreakBefore:i>0,spacing:sp(i?180:0,130,400)}));
  table(r);
 }
+// 两页目录，第二轮由 LibreOffice 首轮 PDF 书签回填物理页码。
+const entries=[...src.body.filter(u=>/^h[123]$/.test(u.t)),{t:'h1',s:'参考文献'}];
+const pages=JSON.parse(process.env.FCDI_TOC_PAGES||'[]');
+for(const [i,u] of entries.entries()){
+ if(i===0||i===35)list.push(para([text(i?'目录（续）':'目录',32,hei,true)],{pageBreakBefore:true,alignment:A.CENTER,spacing:sp(80,120,460)}));
+ const level=Number(u.t[1]);
+ list.push(para([text(u.s,21,level===1?hei:song,level===1),text('\t'+(pages[i]||'00'),21)],{
+   indent:{left:300*(level-1)},spacing:sp(0,0,325),tabStops:[{type:TabStopType.RIGHT,position:textW,leader:'dot'}]}));
+}
 for(const [i,u] of src.body.entries()){
  if(u.t[0]==='h')list.push(heading(u.s,Number(u.t[1]),u.t==='h1'));
  else if(u.t==='slot'||/^（\d）\[待补填/.test(u.s))list.push(para(parts(u.s,21),{keepLines:true,keepNext:!!src.body[i+1]?.s?.includes('[待补填：'),indent:{left:300,right:200},spacing:sp(120,120,350),shading:{fill:'FFF4DC'},border:{left:{style:B.SINGLE,size:16,color:'CE9135',space:7}}}));
