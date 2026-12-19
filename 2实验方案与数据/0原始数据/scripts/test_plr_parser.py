@@ -6,7 +6,7 @@ Validates:
   1. All real .PLR files in 2实验方案与数据/PLR/ pass header, superblock, and 4001-page checksums.
   2. Body-before-footer alignment: 261212B LIVE[0:92] == 261214A RING[556][0:92] bit-for-bit.
   3. Exact quantization/scaling match on CH2 (0..9000 uS/cm) and CH1 (0..100 mA).
-  4. Accurate extraction of Dec 12 commissioning, Dec 13 A01, Dec 14 A02 (OC), Dec 16 A01R1.
+  4. Accurate extraction of Dec 12 commissioning, Dec 13 A01, Dec 14 A02 (OC), Dec 16 A01R1, Dec 17 A03/A04.
   5. Idempotency + zero-clobber of Excel upsert on a temporary copy (never touches live workbook).
 """
 
@@ -94,12 +94,14 @@ class TestPLRParser(unittest.TestCase):
         recs, _ = load_plr_directory(PLR_DIR, since_ts=since_ts)
         active = detect_active_segments(recs, min_minutes=5.0)
         seg_ids = [s.seg_id for s in active]
-        self.assertEqual(seg_ids, ["20261212_1706", "20261213_1917", "20261216_1449"])
+        self.assertEqual(seg_ids, ["20261212_1706", "20261213_1917", "20261216_1449", "20261217_1614", "20261217_1942"])
 
         runs = [
             RunMeta("A01", dt.date(2026, 12, 13), dt.datetime(2026, 12, 13, 19, 17), dt.datetime(2026, 12, 13, 21, 17), 120.0, 1.2, False, "261216A.PLR"),
             RunMeta("A02", dt.date(2026, 12, 14), dt.datetime(2026, 12, 14, 13, 35), dt.datetime(2026, 12, 14, 15, 35), 120.0, 0.0, True, "261216A.PLR"),
             RunMeta("A01R1", dt.date(2026, 12, 16), dt.datetime(2026, 12, 16, 14, 50), dt.datetime(2026, 12, 16, 16, 50), 120.0, 1.2, False, "261216A.PLR"),
+            RunMeta("A03", dt.date(2026, 12, 17), dt.datetime(2026, 12, 17, 16, 15), dt.datetime(2026, 12, 17, 18, 15), 120.0, 1.2, False, "261218A.PLR"),
+            RunMeta("A04", dt.date(2026, 12, 17), dt.datetime(2026, 12, 17, 19, 40), dt.datetime(2026, 12, 17, 21, 40), 120.0, 1.2, False, "261218A.PLR"),
         ]
         matched = match_and_enrich_segments(active, recs, runs, manual_map={})
         by_run = {s.run_id: s for s in matched}
@@ -107,6 +109,9 @@ class TestPLRParser(unittest.TestCase):
         self.assertIn("A02", by_run)
         self.assertIn("A01R1", by_run)
         self.assertIn("待关联_20261212_1706", by_run)
+
+        for rid, seg, count in [("A03", "20261217_1614", 244), ("A04", "20261217_1942", 289)]:
+            self.assertEqual((by_run[rid].seg_id, by_run[rid].sample_count), (seg, count))
 
         # A01 metrics check
         a01 = by_run["A01"]
@@ -143,6 +148,8 @@ class TestPLRParser(unittest.TestCase):
             RunMeta("A01", dt.date(2026, 12, 13), dt.datetime(2026, 12, 13, 19, 17), dt.datetime(2026, 12, 13, 21, 17), 120.0, 1.2, False, "261216A.PLR"),
             RunMeta("A02", dt.date(2026, 12, 14), dt.datetime(2026, 12, 14, 13, 35), dt.datetime(2026, 12, 14, 15, 35), 120.0, 0.0, True, "261216A.PLR"),
             RunMeta("A01R1", dt.date(2026, 12, 16), dt.datetime(2026, 12, 16, 14, 50), dt.datetime(2026, 12, 16, 16, 50), 120.0, 1.2, False, "261216A.PLR"),
+            RunMeta("A03", dt.date(2026, 12, 17), dt.datetime(2026, 12, 17, 16, 15), dt.datetime(2026, 12, 17, 18, 15), 120.0, 1.2, False, "261218A.PLR"),
+            RunMeta("A04", dt.date(2026, 12, 17), dt.datetime(2026, 12, 17, 19, 40), dt.datetime(2026, 12, 17, 21, 40), 120.0, 1.2, False, "261218A.PLR"),
         ]
         segs = match_and_enrich_segments(active, recs, runs, manual_map={})
 
@@ -187,7 +194,7 @@ class TestPLRParser(unittest.TestCase):
             # First upsert
             bak1, st1 = upsert_into_workbook(tmp_xlsx, segs, ignore_lock=True)
             self.assertTrue(bak1.is_file())
-            self.assertEqual(st1["summary_total"], 4)
+            self.assertEqual(st1["summary_total"], 6)
             expected_raw = sum(s.sample_count for s in segs)
             self.assertEqual(st1["raw_total"], expected_raw)
 
@@ -198,11 +205,11 @@ class TestPLRParser(unittest.TestCase):
             self.assertTrue(bak2.is_file())
             self.assertEqual(tmp_xlsx.read_bytes(), restored)
             self.assertNotEqual(bak1, bak2)
-            self.assertEqual(st2["summary_total"], 4)
+            self.assertEqual(st2["summary_total"], 6)
             self.assertEqual(st2["raw_total"], expected_raw)
             self.assertEqual(st2["inserted"], 0)
             self.assertEqual(st2["updated"], 0)
-            self.assertEqual(st2["unchanged"], 4)
+            self.assertEqual(st2["unchanged"], 6)
 
             # Zero-clobber check on all user sheets
             wb_after = openpyxl.load_workbook(tmp_xlsx, data_only=False)
@@ -214,7 +221,7 @@ class TestPLRParser(unittest.TestCase):
             # CSV export check
             csv_files = export_all_csvs(segs, tmp_dir / "csv_out")
             csv_names = {p.name for p in csv_files}
-            self.assertTrue({"A01.csv", "A02.csv", "A01R1.csv", "segments_index.csv"}.issubset(csv_names))
+            self.assertTrue({"A01.csv", "A02.csv", "A01R1.csv", "A03.csv", "A04.csv", "segments_index.csv"}.issubset(csv_names))
 
 
 if __name__ == "__main__":

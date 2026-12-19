@@ -27,6 +27,8 @@ RUNS = {
     "A01": (13, "19:17", 1.2, TIMES, [257, 197, 166, 126, 70, 46, 21, 9]),
     "A02": (14, "13:35", 0, TIMES, [295, 268, 241, 249, 243, 233, 250, None]),
     "A01R1": (16, "14:50", 1.2, [0, 60, 120], [228, 75, 22]),
+    "A03": (17, "16:15", 1.2, [0, 30, 60, 90, 120], [253, 110, 61, 21, 15]),
+    "A04": (17, "19:40", 1.2, [0, 60, 120], [241, 150, 96]),
 }
 
 
@@ -46,12 +48,12 @@ def verify_plr(summary, raw):
     rows = list(raw.iter_rows(min_row=4, values_only=True))
     with (ROOT / "PLR_CSV/segments_index.csv").open(encoding="utf-8-sig") as f:
         index = list(csv.reader(f))[1:]
-    check(len(index) == summary.max_row - 3 == 4 and len(rows) == 823, "PLR 行数")
-    data = (ROOT.parent / "PLR/261216A.PLR").read_bytes()
+    check(len(index) == summary.max_row - 3 == 6 and len(rows) == 1356, "PLR 行数")
+    data = (ROOT.parent / "PLR/261218A.PLR").read_bytes()
     results = {}
     for line, meta in zip(summary.iter_rows(min_row=4, values_only=True), index):
         name, src, seg, start, end = line[:5]
-        check(src == "261216A.PLR" and meta[:3] == [name, seg, src], name)
+        check(src == "261218A.PLR" and meta[:3] == [name, seg, src], name)
         check(name not in results, "重复 RunID")
         with (ROOT / "PLR_CSV" / meta[17]).open(encoding="utf-8-sig") as f:
             series = list(csv.reader(f))[1:]
@@ -154,11 +156,21 @@ def evaluate(w):
     )
     check([s[f"{c}11"].value for c in "CDEF"] == ["A01-8", 1000, 1000, 10], "终点")
     check(
-        [s[f"H{i}"].value for i in range(4, 23)]
-        == [0.2771, None, None, 0.1166, None, 0.0726, 0.053, 0.0619] + [None] * 11,
+        [s[f"H{i}"].value for i in range(4, 31)]
+        == [0.2771, None, None, 0.1166, None, 0.0726, 0.053, 0.0619] + [
+            0.3048, None, None, 0.1912, None, 0.1415, 0.1278, None, 0.2344, 0.078, 0.0572,
+            0.3059, 0.1532, 0.0834, 0.0742, None, 0.292, 0.1355, 0.0831,
+        ],
         "吸光度",
     )
-    check([s[f"D{i}"].value for i in range(4, 23)] == [500] * 7 + [1000] + [None] * 11, "实际取样量")
+    volumes = [500] * 7 + [1000, 500, None, None, 500, None, 500, 500, None] + [
+        500, 500, 1000, 500, 500, 500, 1000, 1000, 500, 500, 500
+    ]
+    check([s[f"D{i}"].value for i in range(4, 31)] == volumes, "实际取样量")
+    for i, u in enumerate(volumes[8:], 12):
+        check([s[f"{c}{i}"].value for c in "EF"] == [u, 10 if u else None], i)
+    for i in range(5, 9):
+        check([r[f"{c}{i}"].value for c in "WX"] == [0.059, 0.0589], i)
     check([r["W4"].value, r["X4"].value] == [0.0524, 0.0499], "空白")
     for i, (rid, (day, time, voltage, times, conductivity)) in enumerate(RUNS.items(), 4):
         rec = {c.column_letter: c.value for c in r[i]}
@@ -169,8 +181,8 @@ def evaluate(w):
                 start.replace(hour=0, minute=0),
                 start,
                 start + dt.timedelta(hours=2),
-                "有炭",
-                2,
+                "无炭" if rid == "A04" else "有炭",
+                {"A03": 5, "A04": 0}.get(rid, 2),
                 70,
                 30,
                 50,
@@ -289,8 +301,8 @@ def refresh(w, values, original):
         # 在副本验证超时取样排除、单点空白覆盖、0 体积、退化标曲。
         s, q = w.worksheets[2], w.worksheets[0]
         for col, v in zip("ABDEFHK", ["A01", 121, 1000, 1000, 10, 0.1, 0.01]):
-            s[col + "23"] = v
-        s["D12"] = 0
+            s[col + "31"] = v
+        s["D13"] = 0
         for i in (4, 5, 6):
             q[f"C{i}"], q[f"D{i}"] = 0, 0.01
         w.save(root / "edge.xlsx")
@@ -312,13 +324,13 @@ def refresh(w, values, original):
         compare(root / "out/check.xlsx", values)
         edge = openpyxl.load_workbook(root / "out/edge.xlsx", data_only=True)
         for i, refs in enumerate(
-            [["L5", "L6", "L7", "L11", "L12"], ["AF4", "P4", "AJ4", "AK4"], ["N12", "O12"]]
+            [["L5", "L6", "L7", "L11", "L12"], ["AF4", "P4", "AJ4", "AK4"], ["N13", "O13"]]
         ):
             for ref in refs:
                 ws = edge.worksheets[i]
                 check(equal(ws[ref].value, values[ws.title, ref]), ref)
         check(
-            equal(edge.worksheets[2]["L23"].value, 0.09) and edge.worksheets[2]["O23"].value > 0, "override"
+            equal(edge.worksheets[2]["L31"].value, 0.09) and edge.worksheets[2]["O31"].value > 0, "override"
         )
         print("boundary, blank override, zero volume, degenerate calibration OK")
         # 仅更新原始 OOXML 的公式缓存，不用 Calc 另存版本替换工作簿。
