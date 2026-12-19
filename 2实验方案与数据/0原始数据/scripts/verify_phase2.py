@@ -144,10 +144,12 @@ def evaluate(w):
     for col in ["AF", "AJ"]:
         check('"<="&ROUND(F4,1)' in r[col + "4"].value, col)
     k, b, r2 = [q[f"L{i}"].value for i in (8, 9, 10)]
+    # 2026-12-19 选定 agy 六表附件的参考方程，原附件没有 R²。
     check(
-        (k, b, r2) == (0.2645, 0.0043, 0.9958) and all(c.value is None for c in q["D"][3:]), "标曲数据变更"
+        (k, b, r2) == (0.1749, -0.0005, None) and all(c.value is None for c in q["D"][3:]),
+        "标曲与 agy 基准不符或已补录原始标液点，请复核本阶段基准",
     )
-    for i, x in zip([4, 5, 6, 7, 11, 12, 13], [None] * 4 + [k, b, "已标定参考方程"]):
+    for i, x in zip([4, 5, 6, 7, 11, 12, 13], [None] * 4 + [k, b, "agy 参考方程"]):
         values[q.title, f"L{i}"] = x
     check([r[f"A{i}"].value for i in range(4, 101) if r[f"A{i}"].value] == list(RUNS), "批次")
     check(
@@ -204,6 +206,11 @@ def evaluate(w):
             base = override if override is not None else blank
             net = a - base if base is not None and a is not None else None
             conc = max(0, (net - b) * dil / k) if net is not None and dil else None
+            if rid == "A04":
+                check(dil == 20, (rid, t, "稀释倍数"))
+            if net is not None and dil:
+                # 按附件 H5 直接反算，沿用台账的负值截零规则。
+                check(equal(conc, max(0, (net + 0.0005) / 0.1749 * dil)), (rid, t, "agy 标曲"))
             mass = conc * u / 1e6 if conc is not None and u else None
             cum = sum(row[3] or 0 for _, row in samples if row[1] <= t) / 1000
             for col, val in zip("GLMNOP", [dil, net, conc, cum, mass, f"{rid}|{t:g}"]):

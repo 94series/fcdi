@@ -189,7 +189,7 @@ def load_workbook_data(xlsx_path: Path) -> WorkbookDataset:
             cal_k = qc_params["已标定参考斜率 k_ref"]
             cal_b = qc_params["已标定参考净截距 b_ref"]
             cal_r2 = qc_params.get("已标定参考 R²_ref")
-            cal_source = "已标定参考方程 (氨氮标准曲线_20261216.png)"
+            cal_source = str(ws_qc["M8"].value or "标曲与质控_QC!L8:L9")
 
         # 2. 解析 批次台账_Runs
         ws_runs = wb_f["批次台账_Runs"]
@@ -771,11 +771,13 @@ def build_figure2(ds):
         )
     a.set_ylim(-0.9, max(20, np.nanmax(ys) * 1.18))
     a.set_yticks(np.arange(0, a.get_ylim()[1] + 0.01, 4))
+    sign = "−" if ds.cal_intercept_b < 0 else "+"
+    fit_label = "R² 未提供" if ds.cal_r2 is None else f"R² = {ds.cal_r2:g}"
     a.text(
         0.965,
         0.94,
-        f"ΔA = {ds.cal_slope_k:g}x + {ds.cal_intercept_b:g}\n"
-        f"R² = {ds.cal_r2:g}    空白均值 {r.blank_mean_A0:.5f}\n"
+        f"ΔA = {ds.cal_slope_k:g}x {sign} {abs(ds.cal_intercept_b):g}\n"
+        f"{fit_label}    空白均值 {r.blank_mean_A0:.5f}\n"
         f"浓度降幅 {r.rc_pct:.2f}%",
         transform=a.transAxes,
         ha="right",
