@@ -11,7 +11,7 @@ import struct
 import subprocess
 import tempfile
 from pathlib import Path
-from statistics import mean
+from statistics import correlation, linear_regression, mean
 from zipfile import ZipFile
 
 import openpyxl
@@ -171,6 +171,59 @@ def verify_oc(r, s, slurry, values):
     print("AF6-3 mg N/L", values[slurry.title, "L5"])
 
 
+CAL_INDEX = {
+    "K15": "标曲版本索引",
+    "K16": "标曲版本ID", "L16": "斜率 k", "M16": "净截距 b", "N16": "适用范围",
+    "K17": "CAL_AGY", "L17": "=L8", "M17": "=L9", "N17": "历史批次 A01–A06（锁定，不随新标曲变动）",
+    "K18": "CAL_NEW", "L18": "=IF(ISNUMBER(L5),L5,L8)", "M18": "=IF(ISNUMBER(L6),L6,L9)",
+    "N18": "12.21 起新正式标曲（录入左表后自动生效）",
+}
+
+
+def concentration_formula(row, net):
+    version = (f'INDEX(批次台账_Runs!$AS$4:$AS$100,'
+               f'MATCH(A{row},批次台账_Runs!$A$4:$A$100,0))')
+
+    def convert(i):
+        k, b = f"标曲与质控_QC!$L${i}", f"标曲与质控_QC!$M${i}"
+        return (f'IF(AND(ISNUMBER({k}),{k}>0,ISNUMBER({b})),'
+                f'MAX(0,({net}{row}-{b})/{k}*G{row}),"")')
+
+    return (f'=IF(AND(ISNUMBER({net}{row}),ISNUMBER(G{row}),G{row}>0),'
+            f'IF(IFERROR({version},"")=标曲与质控_QC!$K$17,{convert(17)},{convert(18)}),"")')
+
+
+def verify_calibration(q, r, values):
+    for ref, expected in CAL_INDEX.items():
+        check(q[ref].value == expected, (q.title, ref))
+    check(r.dimensions == "A1:AS100" and r["AS3"].value == "标曲版本", "台账 AS")
+    check([c.value for c in r["AS"][3:]] == ["CAL_AGY"] * 7 + [None] * 90, "批次标曲版本")
+    k, b = q["L8"].value, q["L9"].value
+    check((k, b, q["L10"].value) == (.1749, -.0005, None), "agy 基准")
+    # 用独立的最小二乘计算核对已录入标液，历史批次始终返回参考方程。
+    pts = [(i, x, y) for i, (x, y, use) in enumerate(
+        q.iter_rows(min_row=4, max_row=50, min_col=3, max_col=5, values_only=True), 4)
+        if use == 1 and isinstance(x, (float, int)) and isinstance(y, (float, int))]
+    blanks = [y for _, x, y in pts if x == 0]
+    blank = mean(blanks) if blanks else None
+    fit_k = fit_b = r2 = None
+    if blanks:
+        for i, x, y in pts:
+            values[q.title, f"H{i}"] = y - blank
+            values[q.title, f"I{i}"] = x
+        xs = [x for _, x, _ in pts]
+        ys = [y - blank for _, _, y in pts]
+        if len(xs) >= 3 and len(set(xs)) > 1:
+            fit_k, fit_b = linear_regression(xs, ys)
+            if len(set(ys)) > 1:
+                r2 = correlation(xs, ys) ** 2
+    new_k, new_b, source = ((k, b, "agy 参考方程") if fit_k is None else (fit_k, fit_b, "原始拟合"))
+    for ref, val in zip("L4 L5 L6 L7 L11 L12 L13 L17 M17 L18 M18".split(),
+                        [blank, fit_k, fit_b, r2, new_k, new_b, source, k, b, new_k, new_b], strict=True):
+        values[q.title, ref] = val
+    return k, b
+
+
 def evaluate(w):
     check(
         w.sheetnames
@@ -182,14 +235,14 @@ def evaluate(w):
     template = base[s.title]
     check(s.max_column == 16 and s.max_row == 1000 and
           all(d.max <= 16 for d in s.column_dimensions.values()), "采样范围")
+    check(slurry.dimensions == "A1:N1000" and
+          all(d.max <= 14 for d in slurry.column_dimensions.values()), "电极液范围")
     for i in (1, 2, 3):
         check([c.value for c in s[i]] == [c.value for c in template[i]], ("采样表头", i))
-    for dest, src in zip("GKLN", "GLMP"):
+    for dest, src in zip("GKN", "GLP"):
         formula = template[src+"4"].value
         if dest == "K":
             formula = formula.replace("K4", "J4")
-        elif dest == "L":
-            formula = formula.replace("L4", "K4")
         check(slurry[dest+"4"].value == formula, ("电极液公式", dest))
     plr = verify_plr(summary, raw)
     values = {}
@@ -202,14 +255,18 @@ def evaluate(w):
     ]:
         for col in cols:
             origin = col + "4"
+            net = {(s, "M"): "L", (slurry, "L"): "K"}.get((ws, col))
             trans = Translator(ws[origin].value, origin=origin)
             for i in range(4, last + 1):
                 ref = col + str(i)
-                expected = trans.translate_formula(ref)
-                if ws == s:
+                if net:
+                    expected = concentration_formula(i, net)
+                elif ws == s:
                     expected = template[ref].value
-                if ws == r and ref in ("AF9", "AF10"):
+                elif ws == r and ref in ("AF9", "AF10"):
                     expected = guarded_volume(i, base[r.title][ref].value)
+                else:
+                    expected = trans.translate_formula(ref)
                 check(ws[ref].data_type == "f" and ws[ref].value == expected, (ws.title, ref))
                 values[ws.title, ref] = None
     for col, source in zip("Z AA AB AC AD AE AG AH".split(), "HHLLJJMM"):
@@ -218,14 +275,7 @@ def evaluate(w):
         check(f"PLR_段汇总_Summary!${source}$4:${source}$500" in r[col + "4"].value, col)
     for col in ["AF", "AJ"]:
         check('"<="&ROUND(F4,1)' in r[col + "4"].value, col)
-    k, b, r2 = [q[f"L{i}"].value for i in (8, 9, 10)]
-    # 2026-12-19 选定 agy 六表附件的参考方程，原附件没有 R²。
-    check(
-        (k, b, r2) == (0.1749, -0.0005, None) and all(c.value is None for c in q["D"][3:]),
-        "标曲与 agy 基准不符或已补录原始标液点，请复核本阶段基准",
-    )
-    for i, x in zip([4, 5, 6, 7, 11, 12, 13], [None] * 4 + [k, b, "agy 参考方程"]):
-        values[q.title, f"L{i}"] = x
+    k, b = verify_calibration(q, r, values)
     check([r[f"A{i}"].value for i in range(4, 101) if r[f"A{i}"].value] == list(RUNS) + ["A05", "A06"], "批次")
     check(
         [c.value for c in s["A"][3:] if c.value] == [rid for rid, v in RUNS.items() for _ in v[3]] + ["A05"]*3 + ["A06"]*4,
@@ -369,6 +419,23 @@ def compare(path, values):
     )
 
 
+def verify_isolation(root):
+    baseline, fitted = [openpyxl.load_workbook(root / "out" / name, data_only=True)
+                        for name in ("check.xlsx", "fit.xlsx")]
+    q, r, s, slurry = fitted.worksheets[:4]
+    for ws, col, stop in [(s, "M", 37), (slurry, "L", 6), (r, "AG", 10), (r, "AH", 10)]:
+        for i in range(4, stop + 1):
+            ref = f"{col}{i}"
+            check(ws[ref].value == baseline[ws.title][ref].value, ("历史标曲变化", ws.title, ref))
+    k, b = linear_regression([0, .2, .5, 1, 1.5, 2], [0, .044, .104, .204, .304, .404])
+    for ref, val in {"L5": k, "L6": b, "L17": .1749, "M17": -.0005, "L18": k, "M18": b}.items():
+        check(equal(q[ref].value, val), ("标曲切换", ref))
+    for ws, col in [(s, "M"), (slurry, "L")]:
+        for i in (38, 39):
+            check(equal(ws[f"{col}{i}"].value, (.2-b)/k*10), ("新批次浓度", ws.title, i))
+    print("A01–A06 / AF6-3 Δ=0, CAL_NEW (blank and explicit) slope, intercept and concentrations OK")
+
+
 def refresh(w, values, original):
     from lxml import etree as et
     from import_plr import backup_workbook, check_workbook_locks
@@ -381,8 +448,24 @@ def refresh(w, values, original):
         root = Path(tmp)
         src = root / "check.xlsx"
         w.save(src)  # 清空旧缓存，强制独立引擎重新求值
+        # 两份独立副本。仅 fit 中添加模拟批次，覆盖默认与显式 CAL_NEW。
+        q, r, s, slurry = w.worksheets[:4]
+        for i in range(4, 51):
+            q[f"D{i}"] = None
+        for i, absorbance in enumerate([.05, .094, .154, .254, .354, .454], 4):
+            q[f"D{i}"] = absorbance
+        for i, j, version in [(11, 38, None), (12, 39, "CAL_NEW")]:
+            rid = f"SIM_{i}"
+            r[f"A{i}"], r[f"W{i}"], r[f"AS{i}"] = rid, .05, version
+            for ws in (s, slurry):
+                for col, val in zip("ABEFH", [rid, 0, 1000, 10, .25]):
+                    ws[f"{col}{j}"] = val
+        w.save(root / "fit.xlsx")
+        w = openpyxl.load_workbook(src)
         # 在副本验证超时取样排除、单点空白覆盖、0 体积、退化标曲。
         s, q = w.worksheets[2], w.worksheets[0]
+        for i in range(4, 51):
+            q[f"D{i}"] = None
         for col, v in zip("ABDEFHK", ["A01", 121, 1000, 1000, 10, 0.1, 0.01]):
             s[col + "38"] = v
         s["D13"] = 0
@@ -403,18 +486,21 @@ def refresh(w, values, original):
                 str(root / "out"),
                 str(src),
                 str(root / "edge.xlsx"),
+                str(root / "fit.xlsx"),
             ],
             check=True,
             timeout=90,
         )
         compare(root / "out/check.xlsx", values)
+        verify_isolation(root)
         edge = openpyxl.load_workbook(root / "out/edge.xlsx", data_only=True)
         for i, refs in enumerate(
             [["L5", "L6", "L7", "L11", "L12"], ["AF4", "P4", "AJ4", "AK4"], ["N13", "O13"]]
         ):
             for ref in refs:
                 ws = edge.worksheets[i]
-                check(equal(ws[ref].value, values[ws.title, ref]), ref)
+                expected = ({"L11": .1749, "L12": -.0005}.get(ref) if i == 0 else values[ws.title, ref])
+                check(equal(ws[ref].value, expected), ref)
         check(
             equal(edge.worksheets[2]["L38"].value, 0.09) and edge.worksheets[2]["O38"].value > 0, "override"
         )
@@ -426,8 +512,9 @@ def refresh(w, values, original):
         # 仅更新原始 OOXML 的公式缓存，不用 Calc 另存版本替换工作簿。
         dest = root / BOOK.name
         ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-        sheets = {f"xl/worksheets/sheet{i}.xml": title for i, title in enumerate(w.sheetnames[1:4], 2)}
+        sheets = {f"xl/worksheets/sheet{i}.xml": title for i, title in enumerate(w.sheetnames[:4], 1)}
         cached = openpyxl.load_workbook(BOOK, data_only=True)
+        changed = 0
         with ZipFile(BOOK) as zin, ZipFile(dest, "w") as zout:
             for item in zin.infolist():
                 body = zin.read(item)
@@ -439,6 +526,7 @@ def refresh(w, values, original):
                         # 保留已通过校验的旧缓存，避免浮点末位变化。
                         if equal(cached[sheets[item.filename]][c.get("r")].value, value):
                             continue
+                        changed += 1
                         v = c.find(ns + "v")
                         if v is None:
                             v = et.SubElement(c, ns + "v")
@@ -449,6 +537,10 @@ def refresh(w, values, original):
                     body = et.tostring(tree, encoding="utf-8")
                 zout.writestr(item, body)
         compare(dest, values)
+        if not changed:
+            check(BOOK.read_bytes() == original, "工作簿已更改")
+            print("公式缓存与重算一致，无需覆写")
+            return
         lock = check_workbook_locks(BOOK)
         check(not lock and BOOK.read_bytes() == original, lock or "工作簿已更改")
         print("Backup", backup_workbook(BOOK))
