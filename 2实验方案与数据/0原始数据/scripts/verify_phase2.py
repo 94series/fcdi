@@ -112,13 +112,85 @@ def verify_plr(summary, raw):
     return results
 
 
+SLURRY_HEADERS = "RunID 时间_min 电极样品ID 实际取样量_uL 显色分取量_uL 定容体积_mL 稀释倍数_D 吸光度_A 电极电导率_uS_cm 单点空白覆写_A0 净吸光度_ΔA 电极氨氮浓度_mgN_L 备注 索引键_RunID_t".split()
+NOTE = "D 实取体积未记留空，E/F 按常规 10 mL 体系 20 倍换算待复核"
+
+
+def guarded_volume(row, standard):
+    # 仅对两组缺实取量的批次检查终点以内的记录，按批次和时间匹配，允许排序。
+    samples = "采样明细_Samples!"
+    criteria = (f"{samples}$A$4:$A$1000,A{row},"
+                f'{samples}$B$4:$B$1000,"<="&ROUND(F{row},1)')
+    return f'=IF(NOT(ISNUMBER(F{row})),"",IF(COUNTIFS({criteria})>COUNTIFS({criteria},{samples}$D$4:$D$1000,">0"),"",{standard[1:]}))'
+
+
+def verify_oc(r, s, slurry, values):
+    """12 月 20 日两组无炭开路对照。电极侧与进水侧独立核算。"""
+    a0 = 0.0536
+    for i, start, end, salt in [(9, "19:12", None, "0.5 g/L NaCl"), (10, "20:54", "21:54", "纯水（0 g/L NaCl）")]:
+        day = dt.datetime(2026, 12, 20)
+        stamp = lambda t: dt.datetime.fromisoformat("2026-12-20T" + t) if t else None
+        check([r[c+str(i)].value for c in "BDEHIKLMNOQWX"] ==
+              [day, stamp(start), stamp(end), "无炭", 0, salt, 70, "NH4Cl", 30, 50, 0, a0, None], i)
+        check(NOTE in r[f"V{i}"].value, i)
+        for col in ("AF", "P", "AJ", "AK"):
+            check(values[r.title, col+str(i)] is None, (i, col))
+        for col, n in {"Y": a0, "Z": .3147, "AB": .2611, "AD": 265 if i==9 else 274,
+                       "AG": .2616*20/.1749}.items():
+            values[r.title, col+str(i)] = n
+    for col, n in {"F": 60, "AA": .2749, "AC": .2213, "AE": 313, "AH": .2218*20/.1749,
+                   "AI": 100*(1-.2218/.2616)}.items():
+        values[r.title, col+"10"] = n
+    points = [
+        ("A05-1",0,"19:12",265,.3147), ("A5-2",60,"20:12",211,.1420),
+        ("A5-3",120,"21:12",None,None), ("A6-1",0,"20:54",274,.3147),
+        ("A6-2",15,"21:09",287,.2976), ("A6-3",30,"21:24",320,.2771),
+        ("A6-4",60,"21:54",313,.2749)]
+    for j,(sid,t,clock,ec,a) in enumerate(points,31):
+        rid = "A05" if j < 34 else "A06"
+        check([s[c+str(j)].value for c in "BCDEFHJK"] ==
+              [t,sid,None,500,10,a,ec,None], sid)
+        check(clock in s[f"C{j}"].comment.text, sid)
+        net = a-a0 if a is not None else None
+        conc = (net+.0005)*20/.1749 if net is not None else None
+        rc = 100*(1-conc/(.2616*20/.1749)) if conc is not None else None
+        for col,n in zip("GLMNOP",[20,net,conc,0,None,f"{rid}|{t}"]):
+            values[s.title,col+str(j)] = n
+        print(sid, "mg N/L", conc, "Rc %",rc)
+    check("见工作表 电极液明细_Slurry" in r["V10"].value, "V10")
+    check([c.value for c in slurry[3]] == SLURRY_HEADERS, "电极液表头")
+    check([c.row for c in slurry["A"][3:] if c.value] == [4, 5, 6], "电极液记录")
+    for j, (t, ec, absorbance) in enumerate([(15, 9, None), (30, 29, .0689), (60, 18, None)], 4):
+        check([slurry[c+str(j)].value for c in "ABCDEFHIJ"] ==
+              ["A06", t, f"AF6-{j-2}", None, 1000, 10, absorbance, ec, None], j)
+        net = absorbance - a0 if absorbance is not None else None
+        conc = (net + .0005)*10/.1749 if net is not None else None
+        for col, n in zip("GKLN", [10, net, conc, f"A06|{t}"]):
+            values[slurry.title, col+str(j)] = n
+    check("手写似 AP6-4，记 AF6-4" in slurry["M6"].value, "AF6-4 备注")
+    print("AF6-3 mg N/L", values[slurry.title, "L5"])
+
+
 def evaluate(w):
     check(
         w.sheetnames
-        == ["标曲与质控_QC", "批次台账_Runs", "采样明细_Samples", "PLR_段汇总_Summary", "PLR_明细_Raw"],
+        == ["标曲与质控_QC", "批次台账_Runs", "采样明细_Samples", "电极液明细_Slurry", "PLR_段汇总_Summary", "PLR_明细_Raw"],
         w.sheetnames,
     )
-    q, r, s, summary, raw = w.worksheets
+    q, r, s, slurry, summary, raw = w.worksheets
+    base = openpyxl.load_workbook(ROOT / "原始录入/backups/实验记录录入表_20261220_231353.xlsx")
+    template = base[s.title]
+    check(s.max_column == 16 and s.max_row == 1000 and
+          all(d.max <= 16 for d in s.column_dimensions.values()), "采样范围")
+    for i in (1, 2, 3):
+        check([c.value for c in s[i]] == [c.value for c in template[i]], ("采样表头", i))
+    for dest, src in zip("GKLN", "GLMP"):
+        formula = template[src+"4"].value
+        if dest == "K":
+            formula = formula.replace("K4", "J4")
+        elif dest == "L":
+            formula = formula.replace("L4", "K4")
+        check(slurry[dest+"4"].value == formula, ("电极液公式", dest))
     plr = verify_plr(summary, raw)
     values = {}
     # 检查各行公式相对引用、绝对引用与空白模板覆盖范围。
@@ -126,16 +198,19 @@ def evaluate(w):
         (q, ["H", "I"], 50),
         (r, ["F", "P"] + [get_column_letter(i) for i in range(25, 45)], 100),
         (s, list("GLMNOP"), 1000),
+        (slurry, list("GKLN"), 1000),
     ]:
         for col in cols:
             origin = col + "4"
             trans = Translator(ws[origin].value, origin=origin)
             for i in range(4, last + 1):
                 ref = col + str(i)
-                check(
-                    ws[ref].data_type == "f" and ws[ref].value == trans.translate_formula(ref),
-                    (ws.title, ref),
-                )
+                expected = trans.translate_formula(ref)
+                if ws == s:
+                    expected = template[ref].value
+                if ws == r and ref in ("AF9", "AF10"):
+                    expected = guarded_volume(i, base[r.title][ref].value)
+                check(ws[ref].data_type == "f" and ws[ref].value == expected, (ws.title, ref))
                 values[ws.title, ref] = None
     for col, source in zip("Z AA AB AC AD AE AG AH".split(), "HHLLJJMM"):
         check(f"采样明细_Samples!${source}$4:${source}$1000" in r[col + "4"].value, col)
@@ -151,9 +226,9 @@ def evaluate(w):
     )
     for i, x in zip([4, 5, 6, 7, 11, 12, 13], [None] * 4 + [k, b, "agy 参考方程"]):
         values[q.title, f"L{i}"] = x
-    check([r[f"A{i}"].value for i in range(4, 101) if r[f"A{i}"].value] == list(RUNS), "批次")
+    check([r[f"A{i}"].value for i in range(4, 101) if r[f"A{i}"].value] == list(RUNS) + ["A05", "A06"], "批次")
     check(
-        [c.value for c in s["A"][3:] if c.value] == [rid for rid, v in RUNS.items() for _ in v[3]],
+        [c.value for c in s["A"][3:] if c.value] == [rid for rid, v in RUNS.items() for _ in v[3]] + ["A05"]*3 + ["A06"]*4,
         "采样批次",
     )
     check([s[f"{c}11"].value for c in "CDEF"] == ["A01-8", 1000, 1000, 10], "终点")
@@ -263,6 +338,7 @@ def evaluate(w):
             "F P Y Z AA AB AC AD AE AF AG AH AI AJ AK AL AM AN AO AP AQ AR".split(), vals, strict=True
         ):
             values[r.title, col + str(i)] = val
+    verify_oc(r, s, slurry, values)
     found = set()
     for ws in w:
         for row in ws:
@@ -308,8 +384,11 @@ def refresh(w, values, original):
         # 在副本验证超时取样排除、单点空白覆盖、0 体积、退化标曲。
         s, q = w.worksheets[2], w.worksheets[0]
         for col, v in zip("ABDEFHK", ["A01", 121, 1000, 1000, 10, 0.1, 0.01]):
-            s[col + "31"] = v
+            s[col + "38"] = v
         s["D13"] = 0
+        w.worksheets[3]["J5"] = .01
+        w.worksheets[1]["E9"] = dt.datetime(2026, 12, 20, 20, 12)
+        s["D34"] = 500
         for i in (4, 5, 6):
             q[f"C{i}"], q[f"D{i}"] = 0, 0.01
         w.save(root / "edge.xlsx")
@@ -337,13 +416,18 @@ def refresh(w, values, original):
                 ws = edge.worksheets[i]
                 check(equal(ws[ref].value, values[ws.title, ref]), ref)
         check(
-            equal(edge.worksheets[2]["L31"].value, 0.09) and edge.worksheets[2]["O31"].value > 0, "override"
+            equal(edge.worksheets[2]["L38"].value, 0.09) and edge.worksheets[2]["O38"].value > 0, "override"
         )
+        for row in (9, 10):
+            for col in ("AF", "P", "AJ", "AK"):
+                check(edge.worksheets[1][f"{col}{row}"].value is None, (col, row))
+        check(equal(edge.worksheets[3]["K5"].value, .0589), "电极单点空白")
         print("boundary, blank override, zero volume, degenerate calibration OK")
         # 仅更新原始 OOXML 的公式缓存，不用 Calc 另存版本替换工作簿。
         dest = root / BOOK.name
         ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-        sheets = {f"xl/worksheets/sheet{i}.xml": title for i, title in enumerate(w.sheetnames[:3], 1)}
+        sheets = {f"xl/worksheets/sheet{i}.xml": title for i, title in enumerate(w.sheetnames[1:4], 2)}
+        cached = openpyxl.load_workbook(BOOK, data_only=True)
         with ZipFile(BOOK) as zin, ZipFile(dest, "w") as zout:
             for item in zin.infolist():
                 body = zin.read(item)
@@ -352,6 +436,9 @@ def refresh(w, values, original):
                     for f in tree.iter(ns + "f"):
                         c = f.getparent()
                         value = values[sheets[item.filename], c.get("r")]
+                        # 保留已通过校验的旧缓存，避免浮点末位变化。
+                        if equal(cached[sheets[item.filename]][c.get("r")].value, value):
+                            continue
                         v = c.find(ns + "v")
                         if v is None:
                             v = et.SubElement(c, ns + "v")
@@ -372,7 +459,9 @@ def refresh(w, values, original):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--refresh", action="store_true", help="在副本上重算校验，通过后备份并刷新公式缓存")
+    parser.add_argument("--book", type=Path, default=BOOK, help="指定待复核的工作簿副本")
     args = parser.parse_args()
+    BOOK = args.book.resolve()
     before = BOOK.read_bytes()
     workbook = openpyxl.load_workbook(BOOK)
     expected = evaluate(workbook)
