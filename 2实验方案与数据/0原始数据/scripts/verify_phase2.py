@@ -287,11 +287,13 @@ def verify_dec23(r, s, slurry, values):
          50, [-5, 0, 15, 30, 60], [None]*5, [294, 282, 229, 180, 150],
          [.2961, .2990, .2625, .2337, .1920]),
         (14, TRIALS[1], dt.time(20, 5), dt.time(21, 5), 55, [-5, 0, 30, 60],
-         [0, 2.45, 1.37, None], [274, 252, 192, 158], [.2961, .2789, .2432, .1674]),
+         [0, 2.45, 1.37, None], [274, 252, 192, 158], [.2961, .2789, .2132, .1674]),
     ]:
         check([r[f"{c}{i}"].value for c in "ADEHI"] == [rid, start, end, "NCS1000", 1], rid)
         check([r[f"{c}{i}"].value for c in "BQWX"] ==
-              ([day, 1.2, .0560, .0504] if i == 13 else [None]*4), rid)
+              [day if i == 13 else None, 1.2, .0560, .0504], rid)
+        if i == 14:
+            check(r["K14"].value == "纯水，洗后炭", "M3 电极液")
         check(all(r[f"{c}{i}"].value is None for c in "LORS"), (rid, "体积和流量"))
         blanks = [r[f"{c}{i}"].value for c in "WX" if r[f"{c}{i}"].value is not None]
         blank = mean(blanks) if blanks else None
