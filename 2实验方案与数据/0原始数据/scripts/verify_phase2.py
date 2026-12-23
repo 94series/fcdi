@@ -162,7 +162,7 @@ def verify_oc(r, s, slurry, values):
         print(sid, "mg N/L", conc, "Rc %",rc)
     check("见工作表 电极液明细_Slurry" in r["V10"].value, "V10")
     check([c.value for c in slurry[3]] == SLURRY_HEADERS, "电极液表头")
-    check([c.row for c in slurry["A"][3:] if c.value] == ([4, 5, 6, 7, 8] if r["A11"].value else [4, 5, 6]), "电极液记录")
+    check([c.row for c in slurry["A"][3:] if c.value] == (list(range(4, 15)) if r["A13"].value == TRIALS[0] else [4, 5, 6, 7, 8] if r["A11"].value else [4, 5, 6]), "电极液记录")
     for j, (t, ec, absorbance) in enumerate([(15, 9, None), (30, 29, .0689), (60, 18, None)], 4):
         check([slurry[c+str(j)].value for c in "ABCDEFHIJ"] ==
               ["A06", t, f"AF6-{j-2}", None, 1000, 10, absorbance, ec, None], j)
@@ -200,7 +200,7 @@ def verify_calibration(q, r, values):
     for ref, expected in CAL_INDEX.items():
         check(q[ref].value == expected, (q.title, ref))
     check(r.dimensions == "A1:AS100" and r["AS3"].value == "标曲版本", "台账 AS")
-    locked = 9 if r["A11"].value else 7
+    locked = 11 if r["A13"].value == TRIALS[0] else 9 if r["A11"].value else 7
     check([c.value for c in r["AS"][3:]] == ["CAL_AGY"] * locked + [None] * (97 - locked), "批次标曲版本")
     k, b = q["L8"].value, q["L9"].value
     check((k, b, q["L10"].value) == (.1749, -.0005, None), "agy 基准")
@@ -276,6 +276,57 @@ def verify_pilots(q, r, s, slurry, values):
     print("P03 nominal mg N, ratio", estimates)
 
 
+TRIALS = ("T1223-M2", "T1223-M3")
+
+
+def verify_dec23(r, s, slurry, values):
+    """按手记编号检查试跑，避免与方案 M2/M3 或 CAL_NEW 模拟批次混淆。"""
+    day = dt.datetime(2026, 12, 23)
+    for i, rid, start, end, first, times, amps, ecs, absorb in [
+        (13, TRIALS[0], day.replace(hour=16, minute=47), day.replace(hour=17, minute=47),
+         50, [-5, 0, 15, 30, 60], [None]*5, [294, 282, 229, 180, 150],
+         [.2961, .2990, .2625, .2337, .1920]),
+        (14, TRIALS[1], dt.time(20, 5), dt.time(21, 5), 55, [-5, 0, 30, 60],
+         [0, 2.45, 1.37, None], [274, 252, 192, 158], [.2961, .2789, .2432, .1674]),
+    ]:
+        check([r[f"{c}{i}"].value for c in "ADEHI"] == [rid, start, end, "NCS1000", 1], rid)
+        check([r[f"{c}{i}"].value for c in "BQWX"] ==
+              ([day, 1.2, .0560, .0504] if i == 13 else [None]*4), rid)
+        check(all(r[f"{c}{i}"].value is None for c in "LORS"), (rid, "体积和流量"))
+        blanks = [r[f"{c}{i}"].value for c in "WX" if r[f"{c}{i}"].value is not None]
+        blank = mean(blanks) if blanks else None
+        def calc(a, dilution):
+            if a is None or blank is None:
+                return None, None
+            net = a - blank
+            return net, max(0, (net+.0005)*dilution/.1749)
+
+        for j, (t, amp, ec, a) in enumerate(zip(times, amps, ecs, absorb, strict=True)):
+            row = first+j
+            check([s[f"{c}{row}"].value for c in "ABCDEFGHIJK"] ==
+                  [rid, t, f"{rid[-2:]}-{j}", None, None, None, 20, a, amp, ec, None], row)
+            for col, v in zip("LMP", [*calc(a, 20), f"{rid}|{t}"]):
+                values[s.title, f"{col}{row}"] = v
+        net0, c0 = calc(absorb[1], 20)
+        net1, c1 = calc(absorb[-1], 20)
+        rc = 100*(1-c1/c0) if c0 else None
+        for col,v in zip("F Y Z AA AB AC AD AE AG AH AI".split(),
+                         [60, blank, absorb[1], absorb[-1], net0, net1, ecs[1], ecs[-1], c0, c1, rc],
+                         strict=True):
+            values[r.title, f"{col}{i}"] = v
+        print(rid, "blank, C0, C60, Rc%", blank, c0, c1, rc)
+        for row, t, sid, a, ec in (
+            [(9, -5, "MF2-0", None, 340), (10, 0, "MF2-1", .4298, 303),
+             (11, 60, "MF2-4", .5714, None)] if i == 13 else
+            [(12, -5, "MF3-0", .0941, 90), (13, 0, "MF3-1", None, None),
+             (14, 60, "MF3-3", .2727, 233)]
+        ):
+            check([slurry[f"{c}{row}"].value for c in "ABCDEFHIJ"] ==
+                  [rid, t, sid, None, None, None, a, ec, None], sid)
+            for col,v in zip("KLN", [*calc(a, 10), f"{rid}|{t}"]):
+                values[slurry.title, f"{col}{row}"] = v
+
+
 def evaluate(w):
     check(
         w.sheetnames[:6]
@@ -297,6 +348,7 @@ def evaluate(w):
             formula = formula.replace("K4", "J4")
         check(slurry[dest+"4"].value == formula, ("电极液公式", dest))
     pilots = r["A11"].value == "P02"
+    trials = r["A13"].value == TRIALS[0]
     plr = verify_plr(summary, raw)
     values = {}
     # 检查各行公式相对引用、绝对引用与空白模板覆盖范围。
@@ -312,6 +364,15 @@ def evaluate(w):
             trans = Translator(ws[origin].value, origin=origin)
             for i in range(4, last + 1):
                 ref = col + str(i)
+                if trials:
+                    if col == "G" and ((ws == s and 50 <= i <= 58)
+                                       or (ws == slurry and i in (10, 11, 12, 14))):
+                        check(ws[ref].value == (20 if ws == s else 10), ref)
+                        continue
+                    if ws == r and ref in ("AF13", "AF14"):
+                        check(ws[ref].value == Translator(r["AF12"].value, origin="AF12").translate_formula(ref), ref)
+                        values[ws.title, ref] = None
+                        continue
                 if pilots:
                     if ws == r and ref == "F11":
                         check(ws[ref].value == 60, ref)
@@ -331,6 +392,8 @@ def evaluate(w):
                     expected = concentration_formula(i, net)
                 elif ws == s:
                     expected = template[ref].value
+                    if trials and col == "N" and 50 <= i <= 58:
+                        expected = f'=IF(NOT(ISNUMBER(D{i})),"",{expected[1:]})'
                 elif ws == r and ref in ("AF9", "AF10"):
                     expected = guarded_volume(i, base[r.title][ref].value)
                 else:
@@ -344,10 +407,10 @@ def evaluate(w):
     for col in ["AF", "AJ"]:
         check('"<="&ROUND(F4,1)' in r[col + "4"].value, col)
     k, b = verify_calibration(q, r, values)
-    check([r[f"A{i}"].value for i in range(4, 101) if r[f"A{i}"].value] == list(RUNS) + ["A05", "A06"] + (["P02","P03"] if pilots else []), "批次")
+    check([r[f"A{i}"].value for i in range(4, 101) if r[f"A{i}"].value] == list(RUNS) + ["A05", "A06"] + (["P02","P03"] if pilots else []) + (list(TRIALS) if trials else []), "批次")
     check(
         [c.value for c in s["A"][3:] if c.value] == [rid for rid, v in RUNS.items() for _ in v[3]] + ["A05"]*3 + ["A06"]*4
-        + (["P02"]*6 + ["P03"]*6 if pilots else []),
+        + (["P02"]*6 + ["P03"]*6 if pilots else []) + ([TRIALS[0]]*5 + [TRIALS[1]]*4 if trials else []),
         "采样批次",
     )
     check([s[f"{c}11"].value for c in "CDEF"] == ["A01-8", 1000, 1000, 10], "终点")
@@ -465,6 +528,8 @@ def evaluate(w):
     verify_oc(r, s, slurry, values)
     if pilots:
         verify_pilots(q, r, s, slurry, values)
+    if trials:
+        verify_dec23(r, s, slurry, values)
     found = set()
     for ws in w:
         for row in ws:
@@ -499,7 +564,7 @@ def verify_isolation(root):
     baseline, fitted = [openpyxl.load_workbook(root / "out" / name, data_only=True)
                         for name in ("check.xlsx", "fit.xlsx")]
     q, r, s, slurry = fitted.worksheets[:4]
-    for ws, col, stop in [(s, "M", 49), (slurry, "L", 8), (r, "AG", 12), (r, "AH", 12)]:
+    for ws, col, stop in [(s, "M", 58), (slurry, "L", 14), (r, "AG", 14), (r, "AH", 14)]:
         for i in range(4, stop + 1):
             ref = f"{col}{i}"
             check(ws[ref].value == baseline[ws.title][ref].value, ("历史标曲变化", ws.title, ref))
@@ -507,7 +572,7 @@ def verify_isolation(root):
     for ref, val in {"L5": k, "L6": b, "L17": .1749, "M17": -.0005, "L18": k, "M18": b}.items():
         check(equal(q[ref].value, val), ("标曲切换", ref))
     for ws, col in [(s, "M"), (slurry, "L")]:
-        for i in (50, 51):
+        for i in (59, 60):
             check(equal(ws[f"{col}{i}"].value, (.2-b)/k*10), ("新批次浓度", ws.title, i))
     print("历史批次 / 电极液 Δ=0, CAL_NEW (blank and explicit) slope, intercept and concentrations OK")
 
@@ -530,7 +595,7 @@ def refresh(w, values, original):
             q[f"D{i}"] = None
         for i, absorbance in enumerate([.05, .094, .154, .254, .354, .454], 4):
             q[f"D{i}"] = absorbance
-        for i, j, version in [(13, 50, None), (14, 51, "CAL_NEW")]:
+        for i, j, version in [(15, 59, None), (16, 60, "CAL_NEW")]:
             rid = f"SIM_{i}"
             r[f"A{i}"], r[f"W{i}"], r[f"AS{i}"] = rid, .05, version
             for ws in (s, slurry):
@@ -543,7 +608,7 @@ def refresh(w, values, original):
         for i in range(4, 51):
             q[f"D{i}"] = None
         for col, v in zip("ABDEFHK", ["A01", 121, 1000, 1000, 10, 0.1, 0.01]):
-            s[col + "50"] = v
+            s[col + "59"] = v
         s["D13"] = 0
         w.worksheets[3]["J5"] = .01
         w.worksheets[1]["E9"] = dt.datetime(2026, 12, 20, 20, 12)
@@ -578,7 +643,7 @@ def refresh(w, values, original):
                 expected = ({"L11": .1749, "L12": -.0005}.get(ref) if i == 0 else values[ws.title, ref])
                 check(equal(ws[ref].value, expected), ref)
         check(
-            equal(edge.worksheets[2]["L50"].value, 0.09) and edge.worksheets[2]["O50"].value > 0, "override"
+            equal(edge.worksheets[2]["L59"].value, 0.09) and edge.worksheets[2]["O59"].value > 0, "override"
         )
         for row in (9, 10):
             for col in ("AF", "P", "AJ", "AK"):
