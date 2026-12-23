@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "outputs": [
+    {
+      "format": "png",
+      "kind": "raster",
+      "path": "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/PLR_261221_P02_P03.png",
+      "size_bytes": 428069
+    },
+    {
+      "path": "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/PLR_261221_P02_P03.pdf",
+      "format": "pdf",
+      "kind": "vector-container",
+      "size_bytes": 55720
+    },
+    {
+      "path": "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/PLR_261221_P02_P03.svg",
+      "format": "svg",
+      "kind": "vector-container",
+      "size_bytes": 27438
+    }
+  ],
+  "settings": {
+    "formats": [
+      "png",
+      "pdf",
+      "svg"
+    ],
+    "dpi": 600.0,
+    "transparent": false,
+    "tiff_rgb": false,
+    "bbox_inches": null,
+    "pad_inches": 0.1,
+    "facecolor": "white",
+    "font_mode": "truetype",
+    "figure_size_inches": [
+      6.929133858267717,
+      3.7795275590551185
+    ],
+    "png_mode": "RGB",
+    "png_dpi": 600.0242
+  },
+  "versions": {
+    "matplotlib": "3.10.8",
+    "pillow": "12.1.1"
+  },
+  "provenance": {
+    "figure_id": "PLR_261221_P02_P03",
+    "raw_data_sources": [
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/原始录入/实验记录录入表.xlsx",
+      "/Users/csb/project/毕业论文/2实验方案与数据/PLR/261221A.PLR"
+    ],
+    "sha256": {
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/原始录入/实验记录录入表.xlsx": "66f6f0275711f262328721be87cb5ca7250b54343311bebb96396107fec18891",
+      "/Users/csb/project/毕业论文/2实验方案与数据/PLR/261221A.PLR": "094dc33c47c1b7527eb05992eb76e1de8ea5a9fdb3ce03fbbf88f64f549f9a5f",
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/PLR_CSV/P02.csv": "2e8df589eaab933fe673c4d3c94c4f50b644e3e703639ae7458e05702b93e8d3",
+      "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/论文级图表/generate_thesis_figures.py": "e3ca51cb698f1f511c80b26bf5e82ce472e160614f38be0bdb86fd990d1df66c"
+    },
+    "derived_table": "/Users/csb/project/毕业论文/2实验方案与数据/0原始数据/PLR_CSV/P02.csv",
+    "segment": "20261221_1405",
+    "association": "provisional",
+    "samples": "采样明细_Samples!A38:M49",
+    "transformations": [
+      "CH1 recorder scale, trapezoidal charge, 30 s",
+      "100*(1-Ct/C0), no interpolation"
+    ]
+  },
+  "warnings": [],
+  "notice": "Export completed with explicit settings. This report does not establish visual, accessibility, scientific-integrity, or journal-submission compliance."
+}

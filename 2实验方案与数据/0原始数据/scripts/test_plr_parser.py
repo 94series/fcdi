@@ -28,6 +28,7 @@ if str(SCRIPT_DIR) not in sys.path:
 from import_plr import (  # noqa: E402
     RAW_SHEET,
     RUNS_SHEET,
+    read_runs_metadata,
     SUMMARY_SHEET,
     RunMeta,
     export_all_csvs,
@@ -94,7 +95,7 @@ class TestPLRParser(unittest.TestCase):
         recs, _ = load_plr_directory(PLR_DIR, since_ts=since_ts)
         active = detect_active_segments(recs, min_minutes=5.0)
         seg_ids = [s.seg_id for s in active]
-        self.assertEqual(seg_ids, ["20261212_1706", "20261213_1917", "20261216_1449", "20261217_1614", "20261217_1942"])
+        self.assertEqual(seg_ids, ["20261212_1706", "20261213_1917", "20261216_1449", "20261217_1614", "20261217_1942", "20261221_1405"])
 
         runs = [
             RunMeta("A01", dt.date(2026, 12, 13), dt.datetime(2026, 12, 13, 19, 17), dt.datetime(2026, 12, 13, 21, 17), 120.0, 1.2, False, "261216A.PLR"),
@@ -144,14 +145,15 @@ class TestPLRParser(unittest.TestCase):
         since_ts = parse_iso_date_to_ts("2026-12-12")
         recs, _ = load_plr_directory(PLR_DIR, since_ts=since_ts)
         active = detect_active_segments(recs, min_minutes=5.0)
-        runs = [
-            RunMeta("A01", dt.date(2026, 12, 13), dt.datetime(2026, 12, 13, 19, 17), dt.datetime(2026, 12, 13, 21, 17), 120.0, 1.2, False, "261216A.PLR"),
-            RunMeta("A02", dt.date(2026, 12, 14), dt.datetime(2026, 12, 14, 13, 35), dt.datetime(2026, 12, 14, 15, 35), 120.0, 0.0, True, "261216A.PLR"),
-            RunMeta("A01R1", dt.date(2026, 12, 16), dt.datetime(2026, 12, 16, 14, 50), dt.datetime(2026, 12, 16, 16, 50), 120.0, 1.2, False, "261216A.PLR"),
-            RunMeta("A03", dt.date(2026, 12, 17), dt.datetime(2026, 12, 17, 16, 15), dt.datetime(2026, 12, 17, 18, 15), 120.0, 1.2, False, "261218A.PLR"),
-            RunMeta("A04", dt.date(2026, 12, 17), dt.datetime(2026, 12, 17, 19, 40), dt.datetime(2026, 12, 17, 21, 40), 120.0, 1.2, False, "261218A.PLR"),
-        ]
-        segs = match_and_enrich_segments(active, recs, runs, manual_map={})
+        runs = read_runs_metadata(LIVE_XLSX)
+        segs = match_and_enrich_segments(active, recs, runs, manual_map={"20261221_1405": "P02"})
+        by_id = {s.run_id: s for s in segs}
+        for name in ["A05","A06"]:
+            self.assertEqual(by_id[name].sample_count, 121)
+            self.assertTrue(all(rec.ch1_raw == 0 for rec in by_id[name].records))
+        self.assertNotIn("P03", by_id)
+        self.assertEqual(by_id["P02"].sample_count, 131)
+        self.assertAlmostEqual(by_id["P02"].window_stats()["charge_c"], 6.06, places=2)
 
         with tempfile.TemporaryDirectory() as td:
             tmp_dir = Path(td)
@@ -194,22 +196,22 @@ class TestPLRParser(unittest.TestCase):
             # First upsert
             bak1, st1 = upsert_into_workbook(tmp_xlsx, segs, ignore_lock=True)
             self.assertTrue(bak1.is_file())
-            self.assertEqual(st1["summary_total"], 6)
+            self.assertEqual(st1["summary_total"], 9)
             expected_raw = sum(s.sample_count for s in segs)
             self.assertEqual(st1["raw_total"], expected_raw)
 
             self.assertEqual(bak1.read_bytes(), original)
             restored = tmp_xlsx.read_bytes()
-            # Second upsert: must be strictly idempotent (0 inserted, 0 updated, 4 unchanged)
+            # Second upsert: must be strictly idempotent (0 inserted, 0 updated, 9 unchanged)
             bak2, st2 = upsert_into_workbook(tmp_xlsx, segs, ignore_lock=True)
             self.assertTrue(bak2.is_file())
             self.assertEqual(tmp_xlsx.read_bytes(), restored)
             self.assertNotEqual(bak1, bak2)
-            self.assertEqual(st2["summary_total"], 6)
+            self.assertEqual(st2["summary_total"], 9)
             self.assertEqual(st2["raw_total"], expected_raw)
             self.assertEqual(st2["inserted"], 0)
             self.assertEqual(st2["updated"], 0)
-            self.assertEqual(st2["unchanged"], 6)
+            self.assertEqual(st2["unchanged"], 9)
 
             # Zero-clobber check on all user sheets
             wb_after = openpyxl.load_workbook(tmp_xlsx, data_only=False)

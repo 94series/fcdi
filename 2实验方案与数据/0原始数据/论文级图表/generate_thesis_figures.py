@@ -952,8 +952,61 @@ def build_figure2(ds):
     )
 
 
+def build_pilot_1221():
+    """12.21 通电记录与两批手工取样采用各自的时间基准。"""
+    path = DEFAULT_PLR_DIR / "P02.csv"
+    rec = load_plr_csv(path)
+    if rec.seg_id != "20261221_1405" or len(rec.time_min) != 131:
+        raise ValueError("12.21 记录段已改变，请复核窗口")
+    wb = openpyxl.load_workbook(DEFAULT_XLSX, read_only=True, data_only=True)
+    try:
+        rows = list(wb["采样明细_Samples"].iter_rows(min_row=38, max_row=49, values_only=True))
+    finally:
+        wb.close()
+    fig, (a,b) = plt.subplots(1, 2, figsize=(176/25.4, 96/25.4))
+    fig.subplots_adjust(left=.085, right=.973, top=.83, bottom=.275, wspace=.32)
+    fig.text(.085,.935,"补洗前纯水配浆预实验",fontsize=12,weight="bold",color=INK)
+    for ax in (a,b):
+        ax.set_axisbelow(True)
+        ax.grid(axis="y",color=GRID_GRAY,lw=.55)
+    a.set_title("(a) 12 月 21 日通电记录",loc="left",pad=8)
+    a.plot(rec.time_min,rec.current_mA,color=BLUE,lw=1.5)
+    a.axvspan(60,65,color="#EEF1F5")
+    a.set(xlim=(-1,66),ylim=(0,6.3),xticks=[0,15,30,45,60],yticks=[0,2,4,6],
+          xlabel="自首个通电记录起 (min)",ylabel="CH1 示值 (mA)")
+    for i,off in [(0,(6,-3)),(20,(1,9)),(120,(-23,-14))]:
+        xy=rec.time_min[i],rec.current_mA[i]
+        a.plot(*xy,"o",color=BLUE,ms=4)
+        a.annotate(f"{xy[1]:.2f}",xy,xytext=off,textcoords="offset points",color=BLUE,fontsize=8)
+    a.text(.89,.87, f"前 60 min   {rec.charge_C[120]:.2f} C\n全段 65 min   {rec.charge_C[-1]:.2f} C",
+           transform=a.transAxes,ha="right",va="top",linespacing=1.6,color=INK,fontsize=8)
+    b.set_title("(b) 进水氨氮浓度降幅",loc="left",pad=8)
+    for rid,label,color,marker in [("P02","P02   1.2 V",BLUE,"o"),("P03","P03   开路",DARK_GREEN,"s")]:
+        points=[(r[1],r[12]) for r in rows if r[0]==rid and r[1]>=0]
+        if [t for t,c in points]!=[0,15,30,45,60] or not points[0][1]:
+            raise ValueError(rid)
+        rates=[100*(1-c/points[0][1]) if c is not None else np.nan for t,c in points]
+        b.plot([t for t,c in points],rates,marker=marker,color=color,label=label,
+               lw=1.25,ms=4.8 if rid=="P02" else 6.5,mfc=color if rid=="P02" else "none")
+        for i in (2,4):
+            b.annotate(f"{rates[i]:.1f}%",(points[i][0],rates[i]),xytext=(0,8 if rid=="P02" else -14),
+                       textcoords="offset points",color=color,ha="center",fontsize=8)
+    b.set(xlim=(-3,69),ylim=(-3,65),xticks=[0,15,30,45,60],yticks=[0,15,30,45,60],
+          xlabel="自各批采样零时起 (min)",ylabel="相对零时的浓度降幅 (%)")
+    b.legend(loc="upper left",fontsize=8)
+    fig.text(.085,.05,"左图从 14:05:18 起算，灰区为 60 min 之后。CH1 倍率待核，电荷量为暂估值。\n"
+             "该段暂关联 P02，采样零时钟点未知。右图按各批零时浓度计算，P03 在 15、45 min 缺测。",fontsize=7.6,linespacing=1.55)
+    export(fig,"PLR_261221_P02_P03",[DEFAULT_XLSX,RAW_ROOT.parent/"PLR"/rec.plr_file],path,
+           segment=rec.seg_id, association="provisional", samples="采样明细_Samples!A38:M49",
+           transformations=["CH1 recorder scale, trapezoidal charge, 30 s", "100*(1-Ct/C0), no interpolation"])
+
+
 if __name__ == "__main__":
     warnings.filterwarnings("error", message="Glyph .* missing from font.*")
+    if sys.argv[1:] == ["--pilot-1221"]:
+        with style_context("default", palette_name="okabe_ito_on_white"), mpl.rc_context(_thesis_rc_overrides()):
+            build_pilot_1221()
+        sys.exit(0)
     dataset = load_workbook_data(DEFAULT_XLSX)
     print(DEFAULT_XLSX, DEFAULT_PLR_DIR)
     with (

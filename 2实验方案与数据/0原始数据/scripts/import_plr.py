@@ -105,6 +105,7 @@ class RunMeta:
     voltage_v: Optional[float]
     is_open_circuit: bool
     plr_file_hint: str
+    observed_min: Optional[float] = None
 
 
 def _parse_date(val: Any) -> Optional[dt.date]:
@@ -163,6 +164,15 @@ def read_runs_metadata(xlsx_path: Path) -> List[RunMeta]:
     try:
         if RUNS_SHEET not in wb.sheetnames:
             return []
+        # 未登记停机时间时，开路段只截取至最后一个有手测值的采样点。
+        observed = {}
+        if "采样明细_Samples" in wb.sheetnames:
+            for row in wb["采样明细_Samples"].iter_rows(min_row=4, max_col=10, values_only=True):
+                key, minute = row[:2]
+                if key and isinstance(minute, (int, float)) and any(
+                    isinstance(row[k], (float, int)) for k in (7, 9)
+                ):
+                    observed[key] = max(observed.get(key, 0), minute)
         ws = wb[RUNS_SHEET]
         rows = list(ws.iter_rows(min_row=3, max_row=100, values_only=True))
     finally:
@@ -230,6 +240,7 @@ def read_runs_metadata(xlsx_path: Path) -> List[RunMeta]:
                 voltage_v=v_num,
                 is_open_circuit=is_oc,
                 plr_file_hint=plr_hint,
+                observed_min=observed.get(rid_str),
             )
         )
     return out
@@ -275,6 +286,9 @@ def match_and_enrich_segments(
     for seg in active_segments:
         if seg.seg_id in manual_map:
             seg.run_id = manual_map[seg.seg_id]
+            run = run_by_id.get(seg.run_id)
+            if run and not run.start_dt:
+                seg.extra_notes.append("暂关联，台账缺零时钟点。全段统计，勿等同名义实验窗口")
             matched_run_ids.add(seg.run_id)
             continue
 
@@ -318,22 +332,25 @@ def match_and_enrich_segments(
         for run in runs:
             if not run.is_open_circuit or run.run_id in matched_run_ids:
                 continue
-            if not run.start_dt or not run.end_dt:
+            if not run.start_dt or not (run.end_dt or run.observed_min):
                 continue
+            end = run.end_dt or run.start_dt + dt.timedelta(minutes=run.observed_min)
             r0 = naive_dt_to_ts(run.start_dt)
-            r1 = naive_dt_to_ts(run.end_dt)
-            if r1 < rec_min_ts or r0 > rec_max_ts:
+            r1 = naive_dt_to_ts(end)
+            if r0 < rec_min_ts or r1 > rec_max_ts:
                 continue
             oc_seg = extract_window_segment(
                 records=all_records,
                 start_dt=run.start_dt,
-                end_dt=run.end_dt,
+                end_dt=end,
                 run_id=run.run_id,
                 mode="WINDOW_OC",
                 ch1_gain=ch1_gain,
                 gain_verified=gain_verified,
             )
             if oc_seg is not None:
+                if not run.end_dt:
+                    oc_seg.extra_notes.append("仅截至末次有效采样，实际停机时间未知")
                 final_segments.append(oc_seg)
 
     final_segments.sort(key=lambda s: s.start_ts)
@@ -467,6 +484,87 @@ def _raw_rows_for_segment(seg: PLRSegment) -> List[Tuple[Any, ...]]:
             )
         )
     return rows
+
+
+def save_plr_tables(original, dest, wb, summary, raw):
+    """仅写现有 PLR 表数据行和 Runs 索引缓存，保留 WPS 原生图表及其他缓存。"""
+    from zipfile import ZipFile
+    from lxml import etree as et
+    from openpyxl.utils.datetime import to_excel
+
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    with ZipFile(original) as src:
+        # 通过关系表定位工作表，不依赖 WPS 的页签排列。
+        import posixpath
+        rels = {r.get("Id"): posixpath.normpath(posixpath.join("xl", r.get("Target"))).lstrip("/")
+                for r in et.fromstring(src.read("xl/_rels/workbook.xml.rels"))}
+        rid = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+        paths = {s.get("name"): rels[s.get(rid)] for s in
+                 et.fromstring(src.read("xl/workbook.xml")).find(ns+"sheets")}
+        if SUMMARY_SHEET not in paths or RAW_SHEET not in paths:
+            if any(name.startswith("xl/charts/") for name in src.namelist()):
+                raise ValueError("原表含图且缺少 PLR 模板，不能整簿另存")
+            wb.save(dest)
+            return
+        updates = {}
+        for name, rows in [(SUMMARY_SHEET, summary), (RAW_SHEET, raw)]:
+            path = paths[name]
+            tree = et.fromstring(src.read(path))
+            data = tree.find(ns+"sheetData")
+            template = data.find(f"{ns}row[@r='4']")
+            if template is None:
+                raise ValueError(f"{name} 缺少第 4 行格式模板")
+            styles = {c.get("r")[:-1]: c.get("s", "0") for c in template.findall(ns+"c")}
+            for row in list(data):
+                if int(row.get("r")) >= 4:
+                    data.remove(row)
+            for i, vals in enumerate(rows, 4):
+                row = et.SubElement(data, ns+"row", r=str(i))
+                for j, val in enumerate(vals, 1):
+                    col = openpyxl.utils.get_column_letter(j)
+                    cell = et.SubElement(row, ns+"c", r=f"{col}{i}", s=styles[col])
+                    if isinstance(val, str):
+                        cell.set("t", "inlineStr")
+                        et.SubElement(et.SubElement(cell, ns+"is"), ns+"t").text = val
+                    elif val is not None:
+                        et.SubElement(cell, ns+"v").text = str(to_excel(val) if isinstance(val, dt.datetime) else val)
+            dimension = tree.find(ns+"dimension")
+            if dimension is not None:
+                dimension.set("ref", f"A1:{openpyxl.utils.get_column_letter(len(rows[0]))}{len(rows)+3}")
+            updates[path] = tree
+        if RUNS_SHEET in paths:
+            path = paths[RUNS_SHEET]
+            tree = et.fromstring(src.read(path))
+            by_id = {}
+            for record in summary:
+                by_id.setdefault(record[0], record)
+            for row in tree.find(ns+"sheetData"):
+                i = int(row.get("r"))
+                if i < 4:
+                    continue
+                key = wb[RUNS_SHEET][f"A{i}"].value
+                if not key:
+                    continue
+                rec = by_id.get(key)
+                for col, idx in zip("AL AM AN AO AP AQ AR".split(), (3,5,8,9,14,16,17)):
+                    ref = f"{col}{i}"
+                    cell = row.find(f"{ns}c[@r='{ref}']")
+                    if cell is None or cell.find(ns+"f") is None:
+                        continue
+                    if SUMMARY_SHEET not in wb[RUNS_SHEET][ref].value:
+                        raise ValueError(f"非标准 PLR 索引 {ref}")
+                    val = rec[idx] if rec else ""
+                    cache = cell.find(ns+"v")
+                    if cache is None:
+                        cache = et.SubElement(cell, ns+"v")
+                    cell.set("t", "str" if isinstance(val, str) else "n")
+                    cache.text = str(to_excel(val) if isinstance(val, dt.datetime) else val)
+            updates[path] = tree
+        with ZipFile(dest, "w") as out:
+            for item in src.infolist():
+                tree = updates.get(item.filename)
+                body = src.read(item) if tree is None else et.tostring(tree, encoding="UTF-8", xml_declaration=True)
+                out.writestr(item, body)
 
 
 def upsert_into_workbook(
@@ -623,7 +721,7 @@ def upsert_into_workbook(
         os.close(fd)
         tmp_path = Path(tmp_name)
         try:
-            wb.save(tmp_path)
+            save_plr_tables(backup_path, tmp_path, wb, sorted_summary, combined_raw)
             try:
                 os.chmod(tmp_path, xlsx_path.stat().st_mode & 0o777)
             except OSError:

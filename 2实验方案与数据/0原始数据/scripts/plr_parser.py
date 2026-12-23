@@ -231,7 +231,7 @@ class PLRSegment:
     def calibration_status(self) -> str:
         if self.gain_verified:
             return "VERIFIED"
-        return "CH2已核/CH1待电源校验"
+        return "CH2测点未知/CH1待电源校验"
 
     def build_remark(self) -> str:
         parts: List[str] = []
@@ -239,7 +239,7 @@ class PLRSegment:
             parts.append("开路按台账时间窗提取")
         if self.is_ch2_flat_baseline:
             c2 = self.conductivities_uS()
-            parts.append(f"CH2平直基线({min(c2):.2f}-{max(c2):.2f} uS/cm，疑似未浸入/待查探头)")
+            parts.append(f"CH2平直基线({min(c2):.2f}-{max(c2):.2f} uS/cm，不作进水电导)")
         if not self.gain_verified:
             parts.append(f"CH1按0-100mA×{self.ch1_gain:g}(待电源核对)")
         parts.extend(self.extra_notes)
