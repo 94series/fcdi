@@ -29,6 +29,7 @@ from import_plr import (  # noqa: E402
     RAW_SHEET,
     RUNS_SHEET,
     read_runs_metadata,
+    load_run_map,
     SUMMARY_SHEET,
     RunMeta,
     export_all_csvs,
@@ -92,7 +93,8 @@ class TestPLRParser(unittest.TestCase):
 
     def test_dec12_to_dec16_segments_and_oc_window(self) -> None:
         since_ts = parse_iso_date_to_ts("2026-12-12")
-        recs, _ = load_plr_directory(PLR_DIR, since_ts=since_ts)
+        _, _, recs = parse_plr_file(PLR_DIR / "261221A.PLR", since_ts=since_ts)
+        recs.sort(key=lambda x: x.timestamp_s)
         active = detect_active_segments(recs, min_minutes=5.0)
         seg_ids = [s.seg_id for s in active]
         self.assertEqual(seg_ids, ["20261212_1706", "20261213_1917", "20261216_1449", "20261217_1614", "20261217_1942", "20261221_1405"])
@@ -144,14 +146,26 @@ class TestPLRParser(unittest.TestCase):
     def test_idempotent_excel_upsert_on_temp_copy(self) -> None:
         since_ts = parse_iso_date_to_ts("2026-12-12")
         recs, _ = load_plr_directory(PLR_DIR, since_ts=since_ts)
-        active = detect_active_segments(recs, min_minutes=5.0)
+        old = [rec for rec in recs if rec.dt.date() <= dt.date(2026,12,21)]
+        active = detect_active_segments(old, min_minutes=5.0)
         runs = read_runs_metadata(LIVE_XLSX)
-        segs = match_and_enrich_segments(active, recs, runs, manual_map={"20261221_1405": "P02"})
+        segs = match_and_enrich_segments(active, old, runs, manual_map={"20261221_1405": "P02"})
         by_id = {s.run_id: s for s in segs}
         for name in ["A05","A06"]:
             self.assertEqual(by_id[name].sample_count, 121)
             self.assertTrue(all(rec.ch1_raw == 0 for rec in by_id[name].records))
-        self.assertNotIn("P03", by_id)
+        self.assertNotIn("P03", by_id.keys())
+        # 本次仅核实以下四段，不将 12.22 凌晨近零波动当作新批次。
+        new_records = [rec for rec in recs if rec.dt.date() in
+                       (dt.date(2026,12,22), dt.date(2026,12,23), dt.date(2026,12,24))]
+        new_active = detect_active_segments(new_records, min_minutes=5.0)
+        matched = match_and_enrich_segments(new_active, new_records, runs,
+                    manual_map=load_run_map(SCRIPT_DIR / "plr_run_map.json"))
+        new = {seg.run_id: seg for seg in matched}
+        for name, count in [("P03",121), ("T1223-M2",138), ("T1223-M3",119), ("T1224-M4",70)]:
+            self.assertEqual(new[name].sample_count, count)
+        self.assertTrue(all(rec.ch1_raw == 0 for rec in new["P03"].records))
+        segs.extend(new[name] for name in ("P03", "T1223-M2", "T1223-M3", "T1224-M4"))
         self.assertEqual(by_id["P02"].sample_count, 131)
         self.assertAlmostEqual(by_id["P02"].window_stats()["charge_c"], 6.06, places=2)
 
@@ -196,22 +210,22 @@ class TestPLRParser(unittest.TestCase):
             # First upsert
             bak1, st1 = upsert_into_workbook(tmp_xlsx, segs, ignore_lock=True)
             self.assertTrue(bak1.is_file())
-            self.assertEqual(st1["summary_total"], 9)
+            self.assertEqual(st1["summary_total"], 13)
             expected_raw = sum(s.sample_count for s in segs)
             self.assertEqual(st1["raw_total"], expected_raw)
 
             self.assertEqual(bak1.read_bytes(), original)
             restored = tmp_xlsx.read_bytes()
-            # Second upsert: must be strictly idempotent (0 inserted, 0 updated, 9 unchanged)
+            # Second upsert: must be strictly idempotent (0 inserted, 0 updated, 13 unchanged)
             bak2, st2 = upsert_into_workbook(tmp_xlsx, segs, ignore_lock=True)
             self.assertTrue(bak2.is_file())
             self.assertEqual(tmp_xlsx.read_bytes(), restored)
             self.assertNotEqual(bak1, bak2)
-            self.assertEqual(st2["summary_total"], 9)
+            self.assertEqual(st2["summary_total"], 13)
             self.assertEqual(st2["raw_total"], expected_raw)
             self.assertEqual(st2["inserted"], 0)
             self.assertEqual(st2["updated"], 0)
-            self.assertEqual(st2["unchanged"], 9)
+            self.assertEqual(st2["unchanged"], 13)
 
             # Zero-clobber check on all user sheets
             wb_after = openpyxl.load_workbook(tmp_xlsx, data_only=False)
