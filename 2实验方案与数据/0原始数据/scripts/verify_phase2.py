@@ -387,9 +387,9 @@ def verify_dec25(q, r, s, slurry, values):
     """核对 12 月 25 日 T1225-M4 双平行吸光、取样量（排除 -5 min）与去除率。"""
     rid = "T1225-M4"
     day = dt.datetime(2026, 12, 25)
-    check([r[f"{col}16"].value for col in "ABDEHIJNOQWX"] ==
+    check([r[f"{col}16"].value for col in "ABDEHIJNOQSWX"] ==
           [rid, day, day.replace(hour=13, minute=25), day.replace(hour=14, minute=55),
-           "NCS1000", 1, 10, 30, 50, 1.2, 0.0540, 0.0533], rid)
+           "NCS1000", 1, 10, 30, 50, 1.2, 20, 0.0540, 0.0533], rid)
     check([q["L53"].value, q["M53"].value] == [0.0540, 0.0533], "QC 12.25 空白")
     blank = mean([0.0540, 0.0533])
 
