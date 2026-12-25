@@ -134,7 +134,7 @@ class PLRSegment:
     records: List[PLRRecord]
     run_id: str = ""
     ch1_gain: float = 1.0
-    gain_verified: bool = False
+    gain_verified: bool = True
     extra_notes: List[str] = field(default_factory=list)
 
     @property
@@ -230,7 +230,7 @@ class PLRSegment:
     @property
     def calibration_status(self) -> str:
         if self.gain_verified:
-            return "VERIFIED"
+            return "CH1已确认1:1/CH2测点未知"
         return "CH2测点未知/CH1待电源校验"
 
     def build_remark(self) -> str:
@@ -532,7 +532,7 @@ def detect_active_segments(
     min_minutes: float = 5.0,
     max_gap_s: int = 60,
     ch1_gain: float = 1.0,
-    gain_verified: bool = False,
+    gain_verified: bool = True,
 ) -> List[PLRSegment]:
     """
     Detect continuous active recording segments (CH1 > ch1_raw_threshold OR CH2 > ch2_raw_threshold).
@@ -590,7 +590,7 @@ def extract_window_segment(
     run_id: str,
     mode: str = "WINDOW_OC",
     ch1_gain: float = 1.0,
-    gain_verified: bool = False,
+    gain_verified: bool = True,
 ) -> Optional[PLRSegment]:
     """Align both bounds to the same phase of the 30 s recorder.
     Never extend by a whole interval or compensate for missing leading records.
