@@ -157,15 +157,15 @@ class TestPLRParser(unittest.TestCase):
         self.assertNotIn("P03", by_id.keys())
         # 本次仅核实以下四段，不将 12.22 凌晨近零波动当作新批次。
         new_records = [rec for rec in recs if rec.dt.date() in
-                       (dt.date(2026,12,22), dt.date(2026,12,23), dt.date(2026,12,24))]
+                       (dt.date(2026,12,22), dt.date(2026,12,23), dt.date(2026,12,24), dt.date(2026,12,25))]
         new_active = detect_active_segments(new_records, min_minutes=5.0)
         matched = match_and_enrich_segments(new_active, new_records, runs,
                     manual_map=load_run_map(SCRIPT_DIR / "plr_run_map.json"))
         new = {seg.run_id: seg for seg in matched}
-        for name, count in [("P03",121), ("T1223-M2",138), ("T1223-M3",119), ("T1224-M4",70)]:
+        for name, count in [("P03",121), ("T1223-M2",138), ("T1223-M3",119), ("T1224-M4",70), ("T1225-M4",180)]:
             self.assertEqual(new[name].sample_count, count)
         self.assertTrue(all(rec.ch1_raw == 0 for rec in new["P03"].records))
-        segs.extend(new[name] for name in ("P03", "T1223-M2", "T1223-M3", "T1224-M4"))
+        segs.extend(new[name] for name in ("P03", "T1223-M2", "T1223-M3", "T1224-M4", "T1225-M4"))
         self.assertEqual(by_id["P02"].sample_count, 131)
         self.assertAlmostEqual(by_id["P02"].window_stats()["charge_c"], 6.06, places=2)
 
@@ -210,22 +210,22 @@ class TestPLRParser(unittest.TestCase):
             # First upsert
             bak1, st1 = upsert_into_workbook(tmp_xlsx, segs, ignore_lock=True)
             self.assertTrue(bak1.is_file())
-            self.assertEqual(st1["summary_total"], 13)
+            self.assertEqual(st1["summary_total"], 14)
             expected_raw = sum(s.sample_count for s in segs)
             self.assertEqual(st1["raw_total"], expected_raw)
 
             self.assertEqual(bak1.read_bytes(), original)
             restored = tmp_xlsx.read_bytes()
-            # Second upsert: must be strictly idempotent (0 inserted, 0 updated, 13 unchanged)
+            # Second upsert: must be strictly idempotent (0 inserted, 0 updated, 14 unchanged)
             bak2, st2 = upsert_into_workbook(tmp_xlsx, segs, ignore_lock=True)
             self.assertTrue(bak2.is_file())
             self.assertEqual(tmp_xlsx.read_bytes(), restored)
             self.assertNotEqual(bak1, bak2)
-            self.assertEqual(st2["summary_total"], 13)
+            self.assertEqual(st2["summary_total"], 14)
             self.assertEqual(st2["raw_total"], expected_raw)
             self.assertEqual(st2["inserted"], 0)
             self.assertEqual(st2["updated"], 0)
-            self.assertEqual(st2["unchanged"], 13)
+            self.assertEqual(st2["unchanged"], 14)
 
             # Zero-clobber check on all user sheets
             wb_after = openpyxl.load_workbook(tmp_xlsx, data_only=False)
