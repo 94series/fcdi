@@ -518,7 +518,7 @@ def verify_dec28(q, r, s, slurry, values):
 
 
 def verify_dec29(q, r, s, slurry, values):
-    """12.29 两页手记。核对双管、时点及两侧浓度，未定位的读数只留在 QC。"""
+    """12.29 两页手记。核对双管、时点及两侧浓度，G02 的初末样按作者确认归位。"""
     blanks = (.0538, .0552)
     check((q["L83"].value, q["M83"].value) == blanks, "12.29 空白")
     blank = mean(blanks)
@@ -527,20 +527,18 @@ def verify_dec29(q, r, s, slurry, values):
     feed = [
         (85, -5, None, None, None, None), (86, 0, 619, 7, 50, (2764, 2782)),
         (87, 60, 284, 3.74, 20, (2753, 2751)),
-        (91, -5, 861, None, None, None), (92, 0, 912, 13, None, None),
+        (91, -5, 861, None, None, None), (92, 0, 912, 13, 100, (2289, 2306)),
         (93, 60, 504, 5, 50, (2173, 2204)),
         (98, -5, 674, None, None, None), (99, 0, 550, 7, 50, (2882, 2865)),
         (100, 60, 286, 3.5, 20, (3065, 3059)),
     ]
     electrode = [
         (88, 0, 618, None, 50, (2433, 2439)), (89, 60, 990, None, 50, (3647, 3629)),
-        (94, -5, 1095, None, None, None), (95, 0, None, None, None, None),
-        (96, 60, 1954, None, None, None),
+        (94, -5, 1095, None, None, None), (95, 0, None, None, 100, (2201, 2193)),
+        (96, 60, 1954, None, 100, (2992, 2974)),
         (101, -5, 798, None, None, None), (102, 0, None, None, 50, (2580, 2578)),
         (103, 60, 1008, None, 100, (1994, 1988)),
     ]
-    for j, pair in enumerate([(.2289, .2306), (.2201, .2193), (.2992, .2974)], 105):
-        check((q[f"L{j}"].value, q[f"M{j}"].value) == pair, f"G02 待核原值 {j}")
     points = {}
     for ws, start, rows in [(s, 81, feed), (slurry, 23, electrode)]:
         for i, (j, minute, ec, amp, dil, pair) in enumerate(rows, start):
@@ -550,7 +548,7 @@ def verify_dec29(q, r, s, slurry, values):
             reads = [a / 10000 for a in pair] if pair else [None, None]
             check(q[f"K{j}"].value == f"{label} ({minute} min)", (label, j))
             check([q[f"{c}{j}"].value for c in "LM"] == reads, (label, reads))
-            vol = 1000 if pair else None if n == 2 else 0
+            vol = 1000 if pair else 0
             check([ws[f"{c}{i}"].value for c in "ABCDEF"] ==
                   [rid, minute, label, vol, None, None], (ws.title, i))
             check(ws[("J" if ws == s else "I")+str(i)].value == ec, (label, "电导"))
@@ -568,7 +566,7 @@ def verify_dec29(q, r, s, slurry, values):
             if ws == s:
                 check(s[f"I{i}"].value == amp, label+" 电流")
                 points[n, minute] = avg, net, ec, conc
-                cum = None if minute < 0 or n == 2 else 1 if minute == 0 else 2
+                cum = None if minute < 0 else 1 if minute == 0 else 2
                 cols, vals = "LMNOP", [net, conc, cum, conc/1000 if pair else None, f"{rid}|{minute}"]
             else:
                 cols, vals = "KLN", [net, conc, f"{rid}|{minute}"]
@@ -661,8 +659,6 @@ def evaluate(w):
                         continue
                     if dec29 and ws == r and ref in ("AF19", "AF20", "AF21"):
                         expected = Translator(r["AF18"].value, origin="AF18").translate_formula(ref)
-                        if ref == "AF20" and s["D85"].value is None:
-                            expected = f'=IF(COUNT(采样明细_Samples!D85:D86)<2,"",{expected[1:]})'
                         check(ws[ref].value == expected, ref)
                         values[ws.title, ref] = None
                         continue
