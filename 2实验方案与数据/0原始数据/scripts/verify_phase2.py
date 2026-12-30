@@ -20,6 +20,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.utils.datetime import to_excel
 
 ROOT = Path(__file__).resolve().parents[1]
+CSV_ROOT = ROOT / "PLR_CSV"
 BOOK = ROOT / "原始录入/实验记录录入表.xlsx"
 TIMES = [0, 10, 20, 30, 45, 60, 90, 120]
 # 用户确认的原始记录，仅用于回归测试。计算从表格和二进制记录独立取数。
@@ -43,20 +44,78 @@ def equal(a, b):
     return a == b
 
 
+# 12.28–30 按手记时段关联，G06 在 G04 之前。12.27 的短基线没有实验编号。
+DEC30_PLR = {
+    "T1228-M1": ("20261228_1217", 121),
+    "T1228-M5": ("20261228_1555", 120),
+    "G01": ("20261229_1349", 120),
+    "G02": ("20261229_1511", 118),
+    "G03": ("20261229_1636", 117),
+    "G06": ("20261230_1525", 118),
+    "G04": ("20261230_1655", 127),
+}
+
+
+def verify_sampling_windows(runs, plr, values):
+    """以手记时钟为准，从原 PLR 取出含前后零值的积分窗口。整段电荷另存于 AQ。"""
+    from bisect import bisect_left, bisect_right
+    from plr_parser import parse_plr_file, naive_dt_to_ts
+
+    source = ROOT.parent / "PLR" / "261230A.PLR"
+    _, _, observations = parse_plr_file(source, since_ts=naive_dt_to_ts(dt.datetime(2026, 12, 28)))
+    times = [obs.timestamp_s for obs in observations]
+    current = [obs.ch1_raw * 100 / 65535 for obs in observations]
+
+    def integrate(start, end):
+        # 覆盖两侧端点，逐段裁切并线性插值，不跨缺点积分。
+        first, last = bisect_right(times, start)-1, bisect_left(times, end)
+        check(0 <= first < last < len(times), ("窗口越界", start, end))
+        total = 0.0
+        for j in range(first, last):
+            t, t_next = times[j:j+2]
+            check(t_next - t == 30, ("时间断点", t))
+            a, b = max(start, t)-t, min(end, t_next)-t
+            slope = (current[j+1]-current[j])/30
+            total += (b-a) * (current[j]+(a+b)*slope/2) / 1000
+        return total
+
+    for i in range(17, 24):
+        rid = runs[f"A{i}"].value
+        seg = plr[rid]
+        check(runs[f"U{i}"].value == seg[1] == source.name, rid+" PLR 文件")
+        check((seg[2], seg[7]) == DEC30_PLR[rid] and seg[17] == "CH1已确认1:1/CH2测点未知", rid)
+        start, end = [naive_dt_to_ts(runs[f"{col}{i}"].value) for col in "DE"]
+        check(end-start == 3600, rid+" 手记窗口")
+        charge = integrate(start, end)
+        if rid == "T1228-M1":
+            check(charge == 0, "开路电流")
+        elif rid == "T1228-M5":
+            check(values[runs.title, f"AJ{i}"] is None, "M5 缺零时")
+            print(rid, "15–60 min Q/C", integrate(start+900, end))
+        else:
+            mass = values[runs.title, f"AJ{i}"]
+            voltage = runs[f"Q{i}"].value
+            ce = 96485 * mass / (14010 * charge)
+            sec = voltage * charge / (3.6 * mass)
+            check(equal(sec, (96485 / (3600*14.01))*voltage/ce), rid+" 电耗")
+            print(rid, "CE%, SEC kWh/kg N", round(100*ce, 4), round(sec, 5))
+        print(rid, "手记窗 Q/C, 平均 mA", round(charge, 6), round(charge/3.6, 5))
+
+
 def verify_plr(summary, raw):
     """直接读取原始页内 CH1/2 与时间索引，不调用导入程序。"""
     rows = list(raw.iter_rows(min_row=4, values_only=True))
-    with (ROOT / "PLR_CSV/segments_index.csv").open(encoding="utf-8-sig") as f:
+    with (CSV_ROOT / "segments_index.csv").open(encoding="utf-8-sig") as f:
         index = list(csv.reader(f))[1:]
-    check(len(index) == summary.max_row - 3 == 14 and len(rows) == 2357, "PLR 行数")
-    sources = {f: (ROOT.parent / "PLR" / f).read_bytes() for f in ("261221A.PLR","261224A.PLR","261225A.PLR")}
+    check(len(index) == summary.max_row - 3 == 14 + len(DEC30_PLR) and len(rows) == 2357 + sum(n for _, n in DEC30_PLR.values()), "PLR 行数")
+    sources = {f: (ROOT.parent / "PLR" / f).read_bytes() for f in ("261221A.PLR","261224A.PLR","261225A.PLR","261230A.PLR")}
     results = {}
     for line, meta in zip(summary.iter_rows(min_row=4, values_only=True), index):
         name, src, seg, start, end = line[:5]
         data = sources[src]
         check(meta[:3] == [name, seg, src], name)
         check(name not in results, "重复 RunID")
-        with (ROOT / "PLR_CSV" / meta[17]).open(encoding="utf-8-sig") as f:
+        with (CSV_ROOT / meta[17]).open(encoding="utf-8-sig") as f:
             series = list(csv.reader(f))[1:]
         detail = [r for r in rows if r[2] == seg]
         check(len(series) == len(detail) == int(meta[8]) == line[7], name)
@@ -905,6 +964,7 @@ def evaluate(w):
         verify_dec29(q, r, s, slurry, values)
     if dec30:
         verify_dec30(q, r, s, slurry, values)
+        verify_sampling_windows(r, plr, values)
     found = set()
     for ws in w:
         for row in ws:
@@ -1076,7 +1136,9 @@ if __name__ == "__main__":
     parser.add_argument("--refresh", action="store_true", help="在副本上重算校验，通过后备份并刷新公式缓存")
     parser.add_argument("--book", type=Path, default=BOOK, help="指定待复核的工作簿副本")
     parser.add_argument("--ignore-lock", action="store_true", help="忽略残留锁文件（仍拦截 lsof 活锁）")
+    parser.add_argument("--csv-dir", type=Path, default=CSV_ROOT, help="指定与台账对应的 PLR 导出目录")
     args = parser.parse_args()
+    CSV_ROOT = args.csv_dir.resolve()
     BOOK = args.book.resolve()
     before = BOOK.read_bytes()
     workbook = openpyxl.load_workbook(BOOK)

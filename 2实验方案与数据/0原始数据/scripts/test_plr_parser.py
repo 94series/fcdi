@@ -166,6 +166,14 @@ class TestPLRParser(unittest.TestCase):
             self.assertEqual(new[name].sample_count, count)
         self.assertTrue(all(rec.ch1_raw == 0 for rec in new["P03"].records))
         segs.extend(new[name] for name in ("P03", "T1223-M2", "T1223-M3", "T1224-M4", "T1225-M4"))
+        # 新快照保留了历史采集，按日期隔离新增批次，避免重复计入旧段。
+        recent = [rec for rec in recs if dt.date(2026,12,28) <= rec.dt.date() <= dt.date(2026,12,30)]
+        updates = match_and_enrich_segments(detect_active_segments(recent), recent, runs, {}, gain_verified=True)
+        self.assertEqual([(seg.run_id, seg.sample_count) for seg in updates],
+                         [("T1228-M1",121), ("T1228-M5",120), ("G01",120), ("G02",118),
+                          ("G03",117), ("G06",118), ("G04",127)])
+        self.assertTrue(all(rec.ch1_raw == 0 for rec in updates[0].records))
+        segs.extend(updates)
         self.assertEqual(by_id["P02"].sample_count, 131)
         self.assertAlmostEqual(by_id["P02"].window_stats()["charge_c"], 6.06, places=2)
 
@@ -210,22 +218,22 @@ class TestPLRParser(unittest.TestCase):
             # First upsert
             bak1, st1 = upsert_into_workbook(tmp_xlsx, segs, ignore_lock=True)
             self.assertTrue(bak1.is_file())
-            self.assertEqual(st1["summary_total"], 14)
+            self.assertEqual(st1["summary_total"], 21)
             expected_raw = sum(s.sample_count for s in segs)
             self.assertEqual(st1["raw_total"], expected_raw)
 
             self.assertEqual(bak1.read_bytes(), original)
             restored = tmp_xlsx.read_bytes()
-            # Second upsert: must be strictly idempotent (0 inserted, 0 updated, 14 unchanged)
+            # Second upsert: must be strictly idempotent (0 inserted, 0 updated, 21 unchanged)
             bak2, st2 = upsert_into_workbook(tmp_xlsx, segs, ignore_lock=True)
             self.assertTrue(bak2.is_file())
             self.assertEqual(tmp_xlsx.read_bytes(), restored)
             self.assertNotEqual(bak1, bak2)
-            self.assertEqual(st2["summary_total"], 14)
+            self.assertEqual(st2["summary_total"], 21)
             self.assertEqual(st2["raw_total"], expected_raw)
             self.assertEqual(st2["inserted"], 0)
             self.assertEqual(st2["updated"], 0)
-            self.assertEqual(st2["unchanged"], 14)
+            self.assertEqual(st2["unchanged"], 21)
 
             # Zero-clobber check on all user sheets
             wb_after = openpyxl.load_workbook(tmp_xlsx, data_only=False)
