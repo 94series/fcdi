@@ -165,7 +165,7 @@ def verify_oc(r, s, slurry, values):
         print(sid, "mg N/L", conc, "Rc %",rc)
     check("见电极液明细_Slurry" in r["V10"].value, "V10")
     check([c.value for c in slurry[3]] == SLURRY_HEADERS, "电极液表头")
-    check([c.row for c in slurry["A"][3:] if c.value] == (list(range(4, 31 if r["A19"].value == "G01" else 23 if r["A17"].value == "T1228-M1" else 19)) if r["A13"].value == TRIALS[0] else [4, 5, 6, 7, 8] if r["A11"].value else [4, 5, 6]), "电极液记录")
+    check([c.row for c in slurry["A"][3:] if c.value] == (list(range(4, 35 if r["A22"].value == DEC30[0][0] else 31 if r["A19"].value == "G01" else 23 if r["A17"].value == "T1228-M1" else 19)) if r["A13"].value == TRIALS[0] else [4, 5, 6, 7, 8] if r["A11"].value else [4, 5, 6]), "电极液记录")
     for j, (t, ec, absorbance) in enumerate([(15, 9, None), (30, 29, .0689), (60, 18, None)], 4):
         check([slurry[c+str(j)].value for c in "ABCDEFHIJ"] ==
               ["A06", t, f"AF6-{j-2}", *([1000, 1000, 10] if absorbance else [None]*3), absorbance, ec, None], j)
@@ -203,7 +203,7 @@ def verify_calibration(q, r, values):
     for ref, expected in CAL_INDEX.items():
         check(q[ref].value == expected, (q.title, ref))
     check(r.dimensions == "A1:AS100" and r["AS3"].value == "标曲版本", "台账 AS")
-    locked = 18 if r["A19"].value == "G01" else 15 if r["A17"].value == "T1228-M1" else 13 if r["A13"].value == TRIALS[0] else 9 if r["A11"].value else 7
+    locked = 20 if r["A22"].value == DEC30[0][0] else 18 if r["A19"].value == "G01" else 15 if r["A17"].value == "T1228-M1" else 13 if r["A13"].value == TRIALS[0] else 9 if r["A11"].value else 7
     check([c.value for c in r["AS"][3:]] == ["CAL_AGY"] * locked + [None] * (97 - locked), "批次标曲版本")
     k, b = q["L8"].value, q["L9"].value
     check((k, b, q["L10"].value) == (.1749, -.0005, None), "agy 基准")
@@ -598,6 +598,72 @@ def verify_dec29(q, r, s, slurry, values):
         print(rid, "C0, Ct, mN, Rm%", c0, ct, mass, rm)
 
 
+# 12.30 两张原始手记。手记样号与设计点分列，顺序按通电时间。
+# 每批含进水 −5/0/60 min 及电极液 0/60 min。读数为两管原值乘 10000。
+DEC30 = [
+    ("T1230-G4", 4, (15, 25), 1.1, 1.5, 30, (None, 292, 114, 562, 614), (0, 3.55, 1.81),
+     [(2772, 2754, 20), (2208, 2216, 10), (2469, 2471, 20), (1643, 1655, 50)]),
+    ("T1230-G5", 5, (16, 55), 1.1, .5, 30, (None, 249, 20, 440, 624), (None, 6, None),
+     [(2695, 2714, 20), (854, 839, 10), (2471, 2450, 20), (1985, 1977, 50)]),
+]
+
+
+def verify_dec30(q, r, s, slurry, values):
+    blanks = (.0525, .0508)
+    check((q["L105"].value, q["M105"].value) == blanks, "12.30 空白")
+    day = dt.datetime(2026, 12, 30)
+    blank = mean(blanks)
+    for j, (rid, label, clock, volts, carbon, target, ec, amps, readings) in enumerate(DEC30):
+        start = day.replace(hour=clock[0], minute=clock[1])
+        n = 22 + j
+        check([r[f"{c}{n}"].value for c in "ABDEGHIJLNOQS"] ==
+              [rid, day, start, start+dt.timedelta(hours=1), "SCC", "NCS1000", carbon, 10,
+               50, target, 50, volts, 20], rid+" 工况")
+        for col, src, value in zip("WX", "LM", blanks):
+            check(r[f"{col}{n}"].value == f"=标曲与质控_QC!${src}$105", rid+" 空白")
+            values[r.title, f"{col}{n}"] = value
+        check(q[f"K{106+6*j}"].value == rid, rid+" QC")
+        feed = []
+        for k, t in enumerate([-5, 0, 60, 0, 60]):
+            ws = s if k < 3 else slurry
+            row = 90+3*j+k if k < 3 else 31+2*j+k-3
+            sample = ("G" if k < 3 else "GF") + f"{label}-{k if k < 3 else k-2}"
+            qc = 107+6*j+k
+            check(q[f"K{qc}"].value == f"{sample} ({t} min)", sample)
+            check([ws[f"{c}{row}"].value for c in "ABCDEF"] ==
+                  [rid, t, sample, 1000 if k else 0, None, None], sample)
+            check(ws[("J" if k < 3 else "I") + str(row)].value == ec[k], sample+" 电导")
+            avg = net = conc = None
+            if k:
+                a, b, mult = readings[k-1]
+                addr = f"标曲与质控_QC!L{qc}:M{qc}"
+                check([q[f"{c}{qc}"].value for c in "LM"] == [a/10000, b/10000], sample+" 平行")
+                check(ws[f"G{row}"].value == mult, sample+" 倍数")
+                check(ws[f"H{row}"].value == f'=IF(COUNT({addr})=2,AVERAGE({addr}),"")', sample+" 均值")
+                avg = (a+b)/20000
+                values[ws.title, f"H{row}"] = avg
+                net = avg-blank
+                conc = (net+.0005)*mult/.1749
+            else:
+                check(ws[f"H{row}"].value is None and ws[f"G{row}"].data_type == "f", sample)
+            if ws == s:
+                check(ws[f"I{row}"].value == amps[k], sample+" 电流")
+                feed.append((avg, net, conc))
+                cols, vals = "LMNOP", [net, conc, k or None, conc/1000 if k else None, f"{rid}|{t}"]
+            else:
+                cols, vals = "KLN", [net, conc, f"{rid}|{t}"]
+            for col, val in zip(cols, vals, strict=True):
+                values[ws.title, f"{col}{row}"] = val
+        (_, (a0, net0, c0), (at, nett, ct)) = feed
+        mass = .049*(c0-ct)
+        rm = 100*mass/(.05*c0)
+        for col, val in zip("F P Y Z AA AB AC AD AE AF AG AH AI AJ AK".split(),
+                            [60, 48, blank, a0, at, net0, nett, ec[1], ec[2], 2, c0, ct,
+                             100*(1-ct/c0), mass, rm], strict=True):
+            values[r.title, f"{col}{n}"] = val
+        print(rid, "C0, Ct, mN, Rm%", c0, ct, mass, rm)
+
+
 def evaluate(w):
     check(
         w.sheetnames[:6]
@@ -622,7 +688,9 @@ def evaluate(w):
     trials = r["A13"].value == TRIALS[0]
     dec28 = r["A17"].value == "T1228-M1"
     dec29 = r["A19"].value == "G01"
-    last_run, last_feed = (21, 89) if dec29 else (18, 80) if dec28 else (16, 68)
+    dec30 = r["A22"].value == DEC30[0][0]
+    last_run, last_feed = (23, 95) if dec30 else (21, 89) if dec29 else (18, 80) if dec28 else (16, 68)
+    last_electrode = 34 if dec30 else 30
     plr = verify_plr(summary, raw)
     values = {}
     # 检查各行公式相对引用、绝对引用与空白模板覆盖范围。
@@ -639,9 +707,9 @@ def evaluate(w):
             for i in range(4, last + 1):
                 ref = col + str(i)
                 if dec29 and col == "G" and (
-                        (ws == s and 81 <= i <= 89) or (ws == slurry and 23 <= i <= 30)
+                        (ws == s and 81 <= i <= last_feed) or (ws == slurry and 23 <= i <= last_electrode)
                 ) and ws[f"H{i}"].value is not None:
-                    continue  # 倍数按手记核对，见 verify_dec29。
+                    continue  # 实测倍数在各日复核函数中逐行核对。
                 if dec28 and (
                     (ws == s and 69 <= i <= 80) or (ws == slurry and 19 <= i <= 22)
                 ) and col == "G" and not (ws == s and i == 76):
@@ -657,7 +725,7 @@ def evaluate(w):
                                        or (ws == slurry and i in (10, 11, 12, 14))):
                         check(ws[ref].value == (20 if ws == s else 10), ref)
                         continue
-                    if dec29 and ws == r and ref in ("AF19", "AF20", "AF21"):
+                    if dec29 and ws == r and col == "AF" and 19 <= i <= last_run:
                         expected = Translator(r["AF18"].value, origin="AF18").translate_formula(ref)
                         check(ws[ref].value == expected, ref)
                         values[ws.title, ref] = None
@@ -702,6 +770,8 @@ def evaluate(w):
     k, b = verify_calibration(q, r, values)
     additions = ["T1228-M1", "T1228-M5"] if dec28 else []
     groups = ["G01", "G02", "G03"] if dec29 else []
+    if dec30:
+        groups.extend(rec[0] for rec in DEC30)
     check([r[f"A{i}"].value for i in range(4, 101) if r[f"A{i}"].value] == list(RUNS) + ["A05", "A06"] + (["P02","P03"] if pilots else []) + (list(TRIALS) + ["T1224-M4", "T1225-M4"] if trials else []) + additions + groups, "批次")
     check(
         [c.value for c in s["A"][3:] if c.value] == [rid for rid, v in RUNS.items() for _ in v[3]] + ["A05"]*3 + ["A06"]*4
@@ -833,6 +903,8 @@ def evaluate(w):
         verify_dec28(q, r, s, slurry, values)
     if dec29:
         verify_dec29(q, r, s, slurry, values)
+    if dec30:
+        verify_dec30(q, r, s, slurry, values)
     found = set()
     for ws in w:
         for row in ws:
@@ -869,9 +941,10 @@ def verify_isolation(root):
     q, r, s, slurry = fitted.worksheets[:4]
     recent = r["A17"].value == "T1228-M1"
     dec29 = r["A19"].value == "G01"
-    last = 21 if dec29 else 18 if recent else 16
-    for ws, col, stop in [(s, "M", 89 if dec29 else 80 if recent else 68),
-                          (slurry, "L", 30 if dec29 else 22 if recent else 18),
+    dec30 = r["A22"].value == DEC30[0][0]
+    last = 23 if dec30 else 21 if dec29 else 18 if recent else 16
+    for ws, col, stop in [(s, "M", 95 if dec30 else 89 if dec29 else 80 if recent else 68),
+                          (slurry, "L", 34 if dec30 else 30 if dec29 else 22 if recent else 18),
                           (r, "AG", last), (r, "AH", last)]:
         for i in range(4, stop + 1):
             ref = f"{col}{i}"
@@ -879,7 +952,7 @@ def verify_isolation(root):
     k, b = linear_regression([0, .2, .5, 1, 1.5, 2], [0, .044, .104, .204, .304, .404])
     for ref, val in {"L5": k, "L6": b, "L17": .1749, "M17": -.0005, "L18": k, "M18": b}.items():
         check(equal(q[ref].value, val), ("标曲切换", ref))
-    for ws, col, rows in [(s, "M", (90, 91)), (slurry, "L", (31, 32))]:
+    for ws, col, rows in [(s, "M", (96, 97)), (slurry, "L", (35, 36))]:
         for i in rows:
             check(equal(ws[f"{col}{i}"].value, (.2-b)/k*10), ("新批次浓度", ws.title, i))
     print("历史批次 / 电极液 Δ=0, CAL_NEW (blank and explicit) slope, intercept and concentrations OK")
@@ -903,7 +976,7 @@ def refresh(w, values, original, ignore_lock=False):
             q[f"D{i}"] = None
         for i, absorbance in enumerate([.05, .094, .154, .254, .354, .454], 4):
             q[f"D{i}"] = absorbance
-        for i, j, js, version in [(22, 90, 31, None), (23, 91, 32, "CAL_NEW")]:
+        for i, j, js, version in [(24, 96, 35, None), (25, 97, 36, "CAL_NEW")]:
             rid = f"SIM_{i}"
             r[f"A{i}"], r[f"W{i}"], r[f"AS{i}"] = rid, .05, version
             for ws, row_idx in [(s, j), (slurry, js)]:
@@ -916,7 +989,7 @@ def refresh(w, values, original, ignore_lock=False):
         for i in range(4, 51):
             q[f"D{i}"] = None
         for col, v in zip("ABDEFHK", ["A01", 121, 1000, 1000, 10, 0.1, 0.01]):
-            s[col + "90"] = v
+            s[col + "96"] = v
         s["D13"] = 0
         w.worksheets[3]["J5"] = .01
         w.worksheets[1]["E9"] = dt.datetime(2026, 12, 20, 20, 12)
@@ -951,7 +1024,7 @@ def refresh(w, values, original, ignore_lock=False):
                 expected = ({"L11": .1749, "L12": -.0005}.get(ref) if i == 0 else values[ws.title, ref])
                 check(equal(ws[ref].value, expected), ref)
         check(
-            equal(edge.worksheets[2]["L90"].value, 0.09) and edge.worksheets[2]["O90"].value > 0, "override"
+            equal(edge.worksheets[2]["L96"].value, 0.09) and edge.worksheets[2]["O96"].value > 0, "override"
         )
         a05 = edge.worksheets[1]
         check(a05["AF9"].value == 2 and a05["P9"].value == 48, "A05 模拟 60 min 终点")
